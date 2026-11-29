@@ -8,7 +8,6 @@ import {
   getHealthKitAvailability,
   resolveHealthKitPricing,
 } from "../convex/healthKitsCore";
-import type { DatabaseReader } from "../convex/_generated/server";
 import type { Doc } from "../convex/_generated/dataModel";
 
 type ProductDoc = Doc<"products">;
@@ -30,14 +29,28 @@ function product(): ProductDoc {
   } as any;
 }
 
-const db = {
-  get: (id: string) => Promise.resolve(product()),
-  query: async () => [],
-  mutate: async () => {},
-} as unknown as DatabaseReader;
+/**
+ * Stand-in for the only two reads these helpers make: `db.get(id)` per
+ * component, and `db.query("discountHighlights").first()` for the engine
+ * config (`readEngine` in convex/discountEngine.ts).
+ *
+ * `configRow: null` models a deployment that never saved a config row; passing
+ * a row exercises the real discount path.
+ */
+function makeDb(configRow: Record<string, any> | null = null) {
+  return {
+    get: () => Promise.resolve(product()),
+    query: (table: string) => ({
+      first: async () => (table === "discountHighlights" ? configRow : null),
+    }),
+  };
+}
+
+/** No discount rule configured: catalogue prices are used as-is. */
+const db = makeDb();
 
 describe("Health Kits pricing / availability", () => {
-  it("resolves auto kit pricing from engine prices", async () => {
+  it("applies the kit discount to catalogue prices when no rule is configured", async () => {
     const pricing = await resolveHealthKitPricing(db, {
       _id: "kit-1",
       name: "Kit 1",
@@ -56,11 +69,34 @@ describe("Health Kits pricing / availability", () => {
     expect(pricing.discountPercent).toBe(10);
   });
 
-  it("resolves manual kit pricing", async () => {
+  it("prices components through an active promotion rule", async () => {
+    const pricing = await resolveHealthKitPricing(
+      makeDb({ isActive: true, discountPercent: 10, manualProductIds: ["p1"] }),
+      {
+        _id: "kit-3",
+        name: "Kit 3",
+        price: 1000,
+        discountPrice: undefined,
+        isActive: true,
+        categoryId: "cat",
+        healthKit: {
+          components: [{ productId: "p1", quantity: 2 }],
+          pricing: { mode: "auto", kitDiscountPercent: 10 },
+        },
+      } as any,
+    );
+    // The rule takes the 400 component to 360, so the kit is worth 720 and its
+    // own 10% kit discount lands on 648.
+    expect(pricing.catalogueMrp).toBe(800);
+    expect(pricing.effectiveCatalogueValue).toBe(720);
+    expect(pricing.sellingPrice).toBe(648);
+  });
+
+  it("keeps a manual kit price below the live catalogue value", async () => {
     const pricing = await resolveHealthKitPricing(db, {
       _id: "kit-2",
       name: "Kit 2",
-      price: 1000,
+      price: 600,
       discountPrice: 0,
       isActive: true,
       categoryId: "cat",
@@ -70,9 +106,12 @@ describe("Health Kits pricing / availability", () => {
       },
     } as any);
     expect(pricing.mode).toBe("manual");
-    expect(pricing.sellingPrice).toBe(2000);
+    // The stored 600 wins over the 400 x 2 = 800 of components. (The opposite
+    // rule — a manual price is never charged above catalogue value — is pinned
+    // in health-kit-quote.test.ts.)
+    expect(pricing.sellingPrice).toBe(600);
     expect(pricing.savings).toBe(200);
-    expect(pricing.discountPercent).toBe(20);
+    expect(pricing.discountPercent).toBe(25);
   });
 
   it("clamps kit discount percent and auto price to effective catalogue value", () => {
@@ -113,8 +152,12 @@ describe("Health Kits pricing / availability", () => {
       categoryId: "cat",
       healthKit: { components: [] },
     } as any);
+    // A kit with zero components has no sellable quantity, so it is not
+    // available (`available: isActive && maxQuantity > 0`). The admin form
+    // refuses to save one, so this is the defensive branch; note it produces no
+    // `unavailableReason`, which is worth a product decision.
     expect(availability).toEqual({
-      available: true,
+      available: false,
       maxQuantity: 0,
       components: [],
       unavailableReason: null,
