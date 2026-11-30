@@ -61,6 +61,12 @@ import {
 import { toast } from "sonner";
 import { useLanguage } from "@/context/LanguageContext";
 import { MemberAvatar, MemberPhotoDialog } from "@/components/family/MemberPhoto";
+import {
+  FamilyScreen,
+  FamilySlidePanel,
+  setFamilyDirection,
+} from "@/components/family/FamilyScreens";
+import { AnimatePresence } from "framer-motion";
 
 type Reading = {
   _id: Id<"health_readings">;
@@ -287,6 +293,11 @@ export default function FamilyMemberHealth() {
   );
   const memberOrders = orders ?? [];
 
+  function goBack() {
+    setFamilyDirection(-1);
+    navigate("/family-health");
+  }
+
   function openAddReading() {
     setEditing(null);
     const first = activeTypes[0];
@@ -457,18 +468,25 @@ export default function FamilyMemberHealth() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
-      <main className="flex-1">
+      <main className="flex-1 overflow-x-clip">
+        <FamilyScreen level={1}>
         <div className="mx-auto max-w-6xl px-4 pb-12 pt-4 sm:px-6 sm:pt-5 lg:py-9">
-          <div className="mb-5 overflow-hidden rounded-3xl border border-primary/10 bg-gradient-to-br from-primary/[0.09] via-primary/[0.035] to-background">
-            <div className="flex items-start gap-2 p-4 sm:gap-3 sm:p-6">
+          {/* Single Back control for this screen — the profile is one level below
+              the Family Health dashboard. */}
+          <div className="relative mb-5 overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/[0.11] via-primary/[0.04] to-background shadow-sm">
+            <div
+              className="pointer-events-none absolute -top-24 -right-12 size-56 rounded-full bg-primary/10 blur-3xl"
+              aria-hidden="true"
+            />
+            <div className="relative flex items-start gap-3 p-4 sm:p-6">
               <Button
                 variant="ghost"
                 size="icon"
                 aria-label={t("back")}
-                className="-ml-1 size-10 shrink-0 rounded-xl"
-                onClick={() => navigate("/family-health")}
+                className="-ml-1 mt-0.5 size-9 shrink-0 rounded-xl bg-background/60"
+                onClick={goBack}
               >
-                <ArrowLeft className="size-5" />
+                <ArrowLeft className="size-4" />
               </Button>
               <button
                 type="button"
@@ -479,30 +497,30 @@ export default function FamilyMemberHealth() {
                 <MemberAvatar
                   name={member.name}
                   photoUrl={member.photoUrl}
-                  className="size-12 rounded-2xl text-sm shadow-sm sm:size-14 sm:text-base"
+                  className="size-14 rounded-2xl text-base shadow-sm ring-1 ring-border/50 sm:size-16 sm:text-lg"
                 />
-                <span className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-sm">
+                <span className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-sm transition-transform group-hover/photo:scale-105">
                   <Upload className="size-3" />
                 </span>
               </button>
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary/80">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary/80">
                   {t("familyHealth")}
                 </p>
-                <h1 className="break-words text-xl font-bold leading-tight text-foreground sm:text-2xl">
+                <h1 className="mt-0.5 break-words text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
                   {member.name}
                 </h1>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  <span className="rounded-full bg-background/80 px-2 py-0.5 text-[10px] font-medium capitalize text-muted-foreground ring-1 ring-border/60">
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <span className="rounded-full bg-background/70 px-2.5 py-0.5 text-[10.5px] font-medium capitalize text-muted-foreground ring-1 ring-border/60">
                     {t(member.relationship)}
                   </span>
                   {member.bloodGroup && (
-                    <span className="rounded-full bg-background/80 px-2 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-border/60">
+                    <span className="rounded-full bg-destructive/[0.07] px-2.5 py-0.5 text-[10.5px] font-medium text-destructive ring-1 ring-destructive/10 ring-inset">
                       {member.bloodGroup}
                     </span>
                   )}
                   {member.phone && (
-                    <span className="max-w-full truncate rounded-full bg-background/80 px-2 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-border/60">
+                    <span className="max-w-full truncate rounded-full bg-background/70 px-2.5 py-0.5 text-[10.5px] font-medium text-muted-foreground ring-1 ring-border/60">
                       {member.phone}
                     </span>
                   )}
@@ -511,38 +529,20 @@ export default function FamilyMemberHealth() {
               <Button
                 variant="outline"
                 size="sm"
-                className="mt-0.5 hidden shrink-0 rounded-xl bg-background/70 sm:inline-flex"
-                onClick={() => navigate("/family-health")}
+                className="mt-0.5 hidden shrink-0 gap-1.5 rounded-xl border-border/70 bg-background/70 text-[11px] sm:inline-flex"
+                onClick={goBack}
               >
                 <Pencil className="size-3.5" /> {t("manageProfile")}
               </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="-ml-1 size-10 shrink-0 rounded-xl"
-                onClick={() => navigate("/family-health")}
-                aria-label={t("back")}
-              >
-                <ArrowLeft className="size-5" />
-              </Button>
             </div>
-            <div className="border-t border-primary/10 bg-background/45 px-4 py-2.5 sm:hidden">
+            <div className="relative border-t border-primary/10 bg-background/40 px-4 py-2.5 sm:hidden">
               <Button
                 variant="outline"
                 size="sm"
-                className="h-10 w-full rounded-lg bg-background/70 text-[11px]"
-                onClick={() => navigate("/family-health")}
+                className="h-10 w-full gap-2 rounded-xl border-border/70 bg-background/70 text-[11px]"
+                onClick={goBack}
               >
                 <Pencil className="size-3.5" /> {t("manageProfile")}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="-ml-0.5 h-9 w-9 rounded-lg"
-                onClick={() => navigate("/family-health")}
-                aria-label={t("back")}
-              >
-                <ArrowLeft className="size-4" />
               </Button>
             </div>
           </div>
@@ -563,28 +563,34 @@ export default function FamilyMemberHealth() {
                   onClick={() =>
                     setDetailView((current) => (current === item.key ? null : item.key))
                   }
-                  className={`group min-w-0 rounded-2xl border bg-card p-3 text-left transition-all sm:p-3.5 ${
+                  className={`group relative min-w-0 overflow-hidden rounded-2xl border bg-card p-3 text-left transition-all duration-300 sm:p-4 ${
                     active
-                      ? "border-primary/50 ring-1 ring-primary/15"
-                      : "border-border/60 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-sm"
+                      ? "border-primary/40 bg-primary/[0.04] shadow-card-hover ring-1 ring-primary/15"
+                      : "border-border/60 shadow-xs hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-card-hover"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <div
-                      className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
-                        active ? "bg-primary text-primary-foreground" : "bg-primary/[0.07] text-primary"
+                      className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors sm:size-10 ${
+                        active
+                          ? "gradient-primary text-white shadow-glow"
+                          : "bg-primary/[0.08] text-primary ring-1 ring-primary/10 ring-inset group-hover:bg-primary/10"
                       }`}
                     >
                       <item.icon className="size-4" />
                     </div>
                     <ChevronRight
-                      className={`size-3.5 transition-transform ${
-                        active ? "rotate-90 text-primary" : "text-muted-foreground/50 group-hover:translate-x-0.5"
+                      className={`size-3.5 shrink-0 transition-transform ${
+                        active
+                          ? "rotate-90 text-primary"
+                          : "text-muted-foreground/40 group-hover:translate-x-0.5 group-hover:text-primary/70"
                       }`}
                     />
                   </div>
-                  <p className="mt-2 text-lg font-bold leading-none tracking-tight">{item.count}</p>
-                  <p className="mt-1 break-words text-[10px] leading-tight text-muted-foreground sm:text-[11px]">
+                  <p className="mt-2.5 text-2xl font-semibold leading-none tracking-tight tabular-nums">
+                    {item.count}
+                  </p>
+                  <p className="mt-1 break-words text-[10.5px] font-medium leading-tight text-muted-foreground sm:text-[11px]">
                     {item.label}
                   </p>
                 </button>
@@ -592,12 +598,26 @@ export default function FamilyMemberHealth() {
             })}
           </div>
 
+          <AnimatePresence initial={false} mode="wait">
           {detailView && (
-            <Card className="mb-5 border-primary/20">
-              <CardContent className="p-3.5 sm:p-5">
-                <div className="mb-3 flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h2 className="text-sm font-semibold sm:text-base">
+            <FamilySlidePanel key={detailView}>
+            <Card className="mb-5 overflow-hidden rounded-2xl border-primary/20 shadow-sm">
+              <CardContent className="p-4 sm:p-5">
+                <div className="mb-4 flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-primary/[0.08] text-primary ring-1 ring-primary/10 ring-inset sm:flex">
+                      {detailView === "records" ? (
+                        <Activity className="size-4" />
+                      ) : detailView === "reports" ? (
+                        <FileText className="size-4" />
+                      ) : detailView === "prescriptions" ? (
+                        <Pill className="size-4" />
+                      ) : (
+                        <Package className="size-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                    <h2 className="text-[15px] font-semibold tracking-tight sm:text-base">
                       {detailView === "records"
                         ? `${member.name}'s health records`
                         : detailView === "reports"
@@ -609,11 +629,12 @@ export default function FamilyMemberHealth() {
                     <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
                       Only records linked to this family member are shown.
                     </p>
+                    </div>
                   </div>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-8 shrink-0"
+                    className="size-9 shrink-0 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
                     aria-label={t("cancel")}
                     onClick={() => setDetailView(null)}
                   >
@@ -778,16 +799,18 @@ export default function FamilyMemberHealth() {
                   ))}
               </CardContent>
             </Card>
+            </FamilySlidePanel>
           )}
+          </AnimatePresence>
 
           <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,1fr)] lg:gap-5">
             <div className="min-w-0 space-y-5">
               {/* Health Tracker */}
-              <Card className="border-border/60">
+              <Card className="rounded-2xl border-border/60 shadow-sm">
                 <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
                     <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
-                      <span className="flex size-8 items-center justify-center rounded-xl bg-primary/[0.08]">
+                      <span className="flex size-9 items-center justify-center rounded-xl bg-primary/[0.08] text-primary ring-1 ring-primary/10 ring-inset">
                         <Activity className="size-4 text-primary" />
                       </span>
                       {t("healthTracker")}
@@ -987,10 +1010,10 @@ export default function FamilyMemberHealth() {
               </Card>
 
               {/* Reports */}
-              <Card className="border-border/60">
+              <Card className="rounded-2xl border-border/60 shadow-sm">
                 <CardHeader className="flex flex-col gap-3 pb-2 sm:flex-row sm:items-center sm:justify-between">
                   <CardTitle className="flex items-center gap-2 text-base">
-                    <span className="flex size-8 items-center justify-center rounded-xl bg-primary/[0.08]">
+                    <span className="flex size-9 items-center justify-center rounded-xl bg-primary/[0.08] text-primary ring-1 ring-primary/10 ring-inset">
                       <FileText className="size-4 text-primary" />
                     </span>
                     {t("reports")}
@@ -1053,10 +1076,10 @@ export default function FamilyMemberHealth() {
 
             <div className="min-w-0 space-y-4">
               {/* Prescriptions */}
-              <Card className="border-border/60">
+              <Card className="rounded-2xl border-border/60 shadow-sm">
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center gap-2 text-sm">
-                    <span className="flex size-7 items-center justify-center rounded-lg bg-primary/[0.08]">
+                    <span className="flex size-8 items-center justify-center rounded-lg bg-primary/[0.08] text-primary ring-1 ring-primary/10 ring-inset">
                       <Pill className="size-3.5 text-primary" />
                     </span>
                     {t("prescriptions")}
@@ -1097,10 +1120,10 @@ export default function FamilyMemberHealth() {
               </Card>
 
               {/* Reminders */}
-              <Card className="border-border/60">
+              <Card className="rounded-2xl border-border/60 shadow-sm">
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center gap-2 text-sm">
-                    <span className="flex size-7 items-center justify-center rounded-lg bg-primary/[0.08]">
+                    <span className="flex size-8 items-center justify-center rounded-lg bg-primary/[0.08] text-primary ring-1 ring-primary/10 ring-inset">
                       <Pill className="size-3.5 text-primary" />
                     </span>
                     {t("reminders")}
@@ -1149,10 +1172,10 @@ export default function FamilyMemberHealth() {
               </Card>
 
               {/* Orders */}
-              <Card className="border-border/60">
+              <Card className="rounded-2xl border-border/60 shadow-sm">
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center gap-2 text-sm">
-                    <span className="flex size-7 items-center justify-center rounded-lg bg-primary/[0.08]">
+                    <span className="flex size-8 items-center justify-center rounded-lg bg-primary/[0.08] text-primary ring-1 ring-primary/10 ring-inset">
                       <ShoppingBag className="size-3.5 text-primary" />
                     </span>
                     {t("orders")}
@@ -1221,6 +1244,7 @@ export default function FamilyMemberHealth() {
             </div>
           </div>
         </div>
+        </FamilyScreen>
       </main>
       <Footer />
 
