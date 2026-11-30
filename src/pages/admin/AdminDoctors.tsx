@@ -320,14 +320,14 @@ export default function AdminDoctors() {
             </h1>
             <p className="text-sm text-muted-foreground">{doctors?.length ?? 0} doctor(s)</p>
           </div>
-          <div className="flex gap-2">
-            <div className="relative">
+          <div className="flex flex-wrap gap-2">
+            <div className="relative w-full sm:w-auto">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
               <Input
                 placeholder="Search doctors..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-9 h-10 rounded-xl w-60"
+                className="pl-9 h-10 w-full rounded-xl sm:w-60"
               />
             </div>
             <Button onClick={() => openCreate(selectedSpecialty || undefined)} className="gradient-primary text-white shadow-glow">
