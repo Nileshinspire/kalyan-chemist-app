@@ -187,7 +187,9 @@ const AdminLayout = memo(function AdminLayout({
         </SheetContent>
       </Sheet>
       <main className="flex-1 min-w-0">
-        <div className="p-6 lg:p-8 max-w-7xl mx-auto">{children}</div>
+        {/* Extra top padding on phones keeps page headers clear of the fixed
+            menu button, which sits at the top-left of the screen. */}
+        <div className="mx-auto max-w-7xl p-4 pt-16 sm:p-6 sm:pt-16 lg:p-8">{children}</div>
       </main>
     </div>
   );

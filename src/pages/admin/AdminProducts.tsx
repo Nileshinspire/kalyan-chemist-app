@@ -1142,7 +1142,7 @@ export default function AdminProducts() {
             <h1 className="text-2xl font-bold tracking-tight">Products</h1>
             <p className="text-sm text-muted-foreground">Manage your medicine catalogue</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               onClick={() => setImportOpen(true)}

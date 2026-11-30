@@ -49,6 +49,7 @@ import {
   Activity,
   Eye,
   Tag,
+  Power,
 } from "lucide-react";
 import { useNavigate } from "react-router";
 
@@ -83,6 +84,40 @@ function slugify(text: string) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
+}
+
+/* Device categories created through this page are remembered locally so that
+ * the grid keeps showing them after a reload. The categories themselves are
+ * real `categories` records — this only records which saved categories this
+ * page manages, instead of relying on session-only state. */
+const DEVICE_CATEGORY_STORAGE_KEY = "kalyan.device-categories.v1";
+
+function readStoredDeviceCategorySlugs(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(DEVICE_CATEGORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberDeviceCategorySlug(slug: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const slugs = new Set(readStoredDeviceCategorySlugs());
+    slugs.add(slug);
+    window.localStorage.setItem(
+      DEVICE_CATEGORY_STORAGE_KEY,
+      JSON.stringify([...slugs]),
+    );
+  } catch {
+    // Storage unavailable: the grid still shows the new category this session.
+  }
 }
 
 /* Device icons — same minimal line-art identity as the homepage section */
@@ -257,7 +292,11 @@ export default function AdminHealthcareDevices() {
   const [newCatSlug, setNewCatSlug] = useState("");
   const [newCatDesc, setNewCatDesc] = useState("");
   const [creatingCategory, setCreatingCategory] = useState(false);
-  const [deviceCategorySlugs, setDeviceCategorySlugs] = useState<Set<string>>(BASE_DEVICE_SLUGS);
+  const [deviceCategorySlugs, setDeviceCategorySlugs] = useState<Set<string>>(() => {
+    const slugs = new Set<string>(BASE_DEVICE_SLUGS);
+    for (const slug of readStoredDeviceCategorySlugs()) slugs.add(slug);
+    return slugs;
+  });
 
   const createCategory = useMutation(api.adminCategories.create);
 
@@ -432,17 +471,22 @@ export default function AdminHealthcareDevices() {
       return;
     }
     setCreatingCategory(true);
+    const slug = newCatSlug.trim().toLowerCase();
     try {
       await createCategory({
         name: newCatName.trim(),
-        slug: newCatSlug.trim().toLowerCase(),
+        slug,
         description: newCatDesc.trim() || undefined,
         sortOrder: (categories?.length ?? 0) + 1,
       });
+      // Persist which saved category this page manages, so the grid (and the
+      // selection) survives a reload instead of depending on session state.
+      rememberDeviceCategorySlug(slug);
+      setDeviceCategorySlugs((prev) => new Set([...prev, slug]));
+      // Jump straight to the new category so devices can be added to it.
+      setSelectedSlug(slug);
       toast.success(`Category "${newCatName.trim()}" created successfully`);
       setShowAddCategory(false);
-      // Add the new slug to our tracking set so it appears in the grid
-      setDeviceCategorySlugs((prev) => new Set([...prev, newCatSlug.trim().toLowerCase()]));
     } catch (error: any) {
       toast.error(error.message || "Failed to create category");
     } finally {
@@ -602,30 +646,32 @@ export default function AdminHealthcareDevices() {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Healthcare Devices</h1>
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Healthcare Devices</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               Manage medical monitoring &amp; equipment products separately from medicines. These use the
               same product, category and inventory systems — products added here appear automatically on
               the customer homepage under the matching Healthcare Devices category.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => navigate("/")} className="gap-1.5">
+          {/* Phones: the three actions stack full-width instead of pushing the
+              page wider than the viewport. From `sm` they sit side by side. */}
+          <div className="grid w-full shrink-0 grid-cols-1 gap-2 sm:w-auto sm:grid-cols-3">
+            <Button variant="outline" onClick={() => navigate("/")} className="w-full gap-1.5">
               <Eye className="size-4" /> View Store Section
             </Button>
-            <Button onClick={openAddCategory} variant="outline" className="gap-1.5">
-              <Tag className="mr-2 size-4" /> Add Category
+            <Button onClick={openAddCategory} variant="outline" className="w-full gap-1.5">
+              <Tag className="size-4" /> Add Category
             </Button>
-            <Button onClick={openCreate} disabled={!selectedCategory} className="gradient-primary text-white shadow-glow">
-              <Plus className="mr-2 size-4" /> Add Device
+            <Button onClick={openCreate} disabled={!selectedCategory} className="w-full gradient-primary text-white shadow-glow">
+              <Plus className="size-4" /> Add Device
             </Button>
           </div>
         </motion.div>
 
         {/* Device category picker — responsive grid */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {filteredDeviceCategories.map((cat) => {
             const live = categories?.find((c: any) => c.slug === cat.slug);
             const count = live?.productCount ?? 0;
@@ -635,7 +681,7 @@ export default function AdminHealthcareDevices() {
                 key={cat._id || cat.slug}
                 type="button"
                 onClick={() => setSelectedSlug(cat.slug)}
-                className={`group flex flex-col items-center rounded-xl border p-4 text-center transition-all duration-300 cursor-pointer ${
+                className={`group flex h-full min-w-0 flex-col items-center rounded-xl border p-3 text-center transition-all duration-300 cursor-pointer sm:p-4 ${
                   isSelected
                     ? "border-primary/40 bg-primary/5 shadow-md"
                     : "border-border/60 bg-card shadow-sm hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md"
@@ -646,7 +692,7 @@ export default function AdminHealthcareDevices() {
                 }`}>
                   <DeviceIcon slug={cat.slug} />
                 </span>
-                <span className={`mt-2 text-xs sm:text-sm font-semibold leading-snug truncate ${isSelected ? "text-primary" : "text-foreground group-hover:text-primary"} transition-colors`}>
+                <span className={`mt-2 w-full text-xs sm:text-sm font-semibold leading-snug truncate ${isSelected ? "text-primary" : "text-foreground group-hover:text-primary"} transition-colors`}>
                   {cat.name}
                 </span>
                 <Badge variant="secondary" className="mt-1.5 text-[10px]">
@@ -679,69 +725,150 @@ export default function AdminHealthcareDevices() {
                 </Button>
               </div>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Device</TableHead>
-                    <TableHead className="text-right">Price</TableHead>
-                    <TableHead className="text-center">Stock</TableHead>
-                    <TableHead className="text-center">Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+              <>
+                {/* Phones: compact cards keep the image, name, manufacturer,
+                    price, stock, status and every action separated. */}
+                <div className="divide-y divide-border/60 sm:hidden">
                   {products.map((product: any) => (
-                    <TableRow key={product._id} className="hover:bg-muted/30 transition-colors">
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          {product.imageUrl ? (
-                            <img src={product.imageUrl} alt={product.name} className="size-10 rounded-lg object-cover bg-muted" />
-                          ) : (
-                            <div className="size-10 rounded-lg bg-muted flex items-center justify-center">
-                              <Package className="size-4 text-muted-foreground" />
-                            </div>
-                          )}
-                          <div>
-                            <p className="font-medium text-sm">{product.name}</p>
-                            {product.manufacturer && (
-                              <p className="text-xs text-muted-foreground">{product.manufacturer}</p>
-                            )}
-                          </div>
+                    <div key={product._id} className="flex gap-3 p-4">
+                      {product.imageUrl ? (
+                        <img src={product.imageUrl} alt={product.name} className="size-14 shrink-0 rounded-lg bg-muted object-cover" />
+                      ) : (
+                        <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-muted">
+                          <Package className="size-4 text-muted-foreground" />
                         </div>
-                      </TableCell>
-                      <TableCell className="text-right font-medium">
-                        ₹{product.price}
-                        {product.discountPrice && product.discountPrice < product.price && (
-                          <span className="block text-xs text-muted-foreground line-through">₹{product.discountPrice}</span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-sm font-medium leading-snug">{product.name}</p>
+                        {product.manufacturer && (
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">{product.manufacturer}</p>
                         )}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <Badge variant={product.stockQuantity > 0 ? "secondary" : "destructive"} className="text-xs">
-                          {product.stockQuantity}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <Badge variant={product.isActive ? "default" : "secondary"} className={`text-xs ${product.isActive ? "bg-green-100 text-green-700" : ""}`}>
-                          {product.isActive ? "Active" : "Inactive"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="icon" className="size-8" onClick={() => openEdit(product)}>
-                            <Pencil className="size-3.5" />
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold">
+                            ₹{product.price}
+                            {product.discountPrice && product.discountPrice < product.price && (
+                              <span className="ml-1.5 text-xs font-normal text-muted-foreground line-through">₹{product.discountPrice}</span>
+                            )}
+                          </span>
+                          <Badge variant={product.stockQuantity > 0 ? "secondary" : "destructive"} className="text-xs">
+                            Stock: {product.stockQuantity}
+                          </Badge>
+                          <Badge variant={product.isActive ? "default" : "secondary"} className={`text-xs ${product.isActive ? "bg-green-100 text-green-700" : ""}`}>
+                            {product.isActive ? "Active" : "Inactive"}
+                          </Badge>
+                        </div>
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                          <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-xs" onClick={() => openEdit(product)}>
+                            <Pencil className="size-3.5" /> Edit
                           </Button>
-                          <Button variant="ghost" size="icon" className="size-8" onClick={() => toggleActive({ productId: product._id, isActive: !product.isActive })}>
-                            {product.isActive ? "Deactivate" : "Activate"}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 px-2.5 text-xs"
+                            onClick={() => toggleActive({ productId: product._id, isActive: !product.isActive })}
+                          >
+                            <Power className="size-3.5" /> {product.isActive ? "Deactivate" : "Activate"}
                           </Button>
-                          <Button variant="ghost" size="icon" className="size-8 text-destructive" onClick={() => setDeleteConfirm(product._id)}>
-                            <Trash2 className="size-3.5" />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 px-2.5 text-xs text-destructive"
+                            onClick={() => setDeleteConfirm(product._id)}
+                          >
+                            <Trash2 className="size-3.5" /> Delete
                           </Button>
                         </div>
-                      </TableCell>
-                    </TableRow>
+                      </div>
+                    </div>
                   ))}
-                </TableBody>
-              </Table>
+                </div>
+
+                {/* Tablet and desktop: the same data in an aligned table. */}
+                <div className="hidden sm:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Device</TableHead>
+                        <TableHead className="text-right">Price</TableHead>
+                        <TableHead className="text-center">Stock</TableHead>
+                        <TableHead className="text-center">Status</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {products.map((product: any) => (
+                        <TableRow key={product._id} className="hover:bg-muted/30 transition-colors">
+                          <TableCell className="whitespace-normal">
+                            <div className="flex items-center gap-3">
+                              {product.imageUrl ? (
+                                <img src={product.imageUrl} alt={product.name} className="size-10 shrink-0 rounded-lg object-cover bg-muted" />
+                              ) : (
+                                <div className="size-10 shrink-0 rounded-lg bg-muted flex items-center justify-center">
+                                  <Package className="size-4 text-muted-foreground" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-medium text-sm leading-snug break-words">{product.name}</p>
+                                {product.manufacturer && (
+                                  <p className="text-xs text-muted-foreground break-words">{product.manufacturer}</p>
+                                )}
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right font-medium whitespace-nowrap">
+                            ₹{product.price}
+                            {product.discountPrice && product.discountPrice < product.price && (
+                              <span className="block text-xs text-muted-foreground line-through">₹{product.discountPrice}</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Badge variant={product.stockQuantity > 0 ? "secondary" : "destructive"} className="text-xs">
+                              {product.stockQuantity}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Badge variant={product.isActive ? "default" : "secondary"} className={`text-xs ${product.isActive ? "bg-green-100 text-green-700" : ""}`}>
+                              {product.isActive ? "Active" : "Inactive"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() => openEdit(product)}
+                                title="Edit"
+                                aria-label={`Edit ${product.name}`}
+                              >
+                                <Pencil className="size-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() => toggleActive({ productId: product._id, isActive: !product.isActive })}
+                                title={product.isActive ? "Deactivate" : "Activate"}
+                                aria-label={`${product.isActive ? "Deactivate" : "Activate"} ${product.name}`}
+                              >
+                                <Power className="size-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="text-destructive"
+                                onClick={() => setDeleteConfirm(product._id)}
+                                title="Delete"
+                                aria-label={`Delete ${product.name}`}
+                              >
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
             )}
           </CardContent>
         </Card>
@@ -872,23 +999,23 @@ export default function AdminHealthcareDevices() {
                 {form.packSizeVariants.length > 0 && (
                   <div className="space-y-2 mt-2">
                     {form.packSizeVariants.map((v, i) => (
-                      <div key={i} className="flex items-center gap-2 p-2 rounded-lg border border-border/60 bg-muted/20">
+                      <div key={i} className="flex flex-wrap items-center gap-2 p-2 rounded-lg border border-border/60 bg-muted/20">
                         <Input value={v.label} onChange={(e) => {
                           const next = [...form.packSizeVariants];
                           next[i] = { ...next[i], label: e.target.value };
                           setForm({ ...form, packSizeVariants: next });
-                        }} placeholder="e.g. 27.5 ml" className="h-8 text-xs flex-1" />
+                        }} placeholder="e.g. 27.5 ml" className="h-8 min-w-0 flex-1 basis-full text-xs sm:basis-auto" />
                         <Input type="number" value={v.price || ""} onChange={(e) => {
                           const next = [...form.packSizeVariants];
                           next[i] = { ...next[i], price: parseFloat(e.target.value) || 0 };
                           setForm({ ...form, packSizeVariants: next });
-                        }} placeholder="Price" className="h-8 text-xs w-24" />
+                        }} placeholder="Price" className="h-8 w-20 text-xs" />
                         <Input type="number" value={v.stockQuantity || ""} onChange={(e) => {
                           const next = [...form.packSizeVariants];
                           next[i] = { ...next[i], stockQuantity: parseInt(e.target.value) || 0 };
                           setForm({ ...form, packSizeVariants: next });
-                        }} placeholder="Stock" className="h-8 text-xs w-20" />
-                        <Button type="button" variant="ghost" size="icon" className="size-7 text-destructive hover:text-destructive"
+                        }} placeholder="Stock" className="h-8 w-20 text-xs" />
+                        <Button type="button" variant="ghost" size="icon" className="ml-auto size-7 text-destructive hover:text-destructive"
                           onClick={() => setForm({ ...form, packSizeVariants: form.packSizeVariants.filter((_, j) => j !== i) })}
                         >
                           ×
@@ -997,11 +1124,12 @@ export default function AdminHealthcareDevices() {
               <Label>Category Name *</Label>
               <Input
                 value={newCatName}
-                onChange={(e) => setNewCatName(e.target.value)}
-                onInput={(e) => {
-                  const val = (e.target as HTMLInputElement).value;
+                onChange={(e) => {
+                  const val = e.target.value;
                   setNewCatName(val);
-                  if (!newCatSlug || slugify(newCatName) !== newCatSlug) {
+                  // Keep the slug in step with the name while it is still the
+                  // auto-generated one; a hand-edited slug is left untouched.
+                  if (!newCatSlug || newCatSlug === slugify(newCatName)) {
                     setNewCatSlug(slugify(val));
                   }
                 }}
