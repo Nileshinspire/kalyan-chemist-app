@@ -646,32 +646,62 @@ export default function AdminHealthcareDevices() {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Healthcare Devices</h1>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              Manage medical monitoring &amp; equipment products separately from medicines. These use the
-              same product, category and inventory systems — products added here appear automatically on
-              the customer homepage under the matching Healthcare Devices category.
-            </p>
-          </div>
-          {/* Phones: the three actions stack full-width instead of pushing the
-              page wider than the viewport. From `sm` they sit side by side. */}
-          <div className="grid w-full shrink-0 grid-cols-1 gap-2 sm:w-auto sm:grid-cols-3">
-            <Button variant="outline" onClick={() => navigate("/")} className="w-full gap-1.5">
-              <Eye className="size-4" /> View Store Section
-            </Button>
-            <Button onClick={openAddCategory} variant="outline" className="w-full gap-1.5">
-              <Tag className="size-4" /> Add Category
-            </Button>
-            <Button onClick={openCreate} disabled={!selectedCategory} className="w-full gradient-primary text-white shadow-glow">
-              <Plus className="size-4" /> Add Device
-            </Button>
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="relative overflow-hidden rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-6"
+        >
+          {/* Soft brand wash for depth — purely decorative. */}
+          <div
+            className="pointer-events-none absolute -top-24 -right-16 size-52 rounded-full bg-primary/[0.07] blur-3xl"
+            aria-hidden="true"
+          />
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3.5">
+              <div className="hidden size-11 shrink-0 items-center justify-center rounded-2xl gradient-primary text-white shadow-glow sm:flex">
+                <Activity className="size-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-[26px]">
+                  Healthcare Devices
+                </h1>
+                <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
+                  Manage medical monitoring &amp; equipment products separately from medicines. These use the
+                  same product, category and inventory systems — products added here appear automatically on
+                  the customer homepage under the matching Healthcare Devices category.
+                </p>
+              </div>
+            </div>
+            {/* Phones: the three actions stack full-width instead of pushing the
+                page wider than the viewport. From `sm` they sit side by side. */}
+            <div className="grid w-full shrink-0 grid-cols-1 gap-2 sm:w-auto sm:grid-cols-3">
+              <Button
+                variant="outline"
+                onClick={() => navigate("/")}
+                className="w-full gap-2 rounded-xl border-border/70 bg-card/70 text-[13px] shadow-xs hover:border-primary/30 hover:bg-accent/60"
+              >
+                <Eye className="size-4" /> View Store Section
+              </Button>
+              <Button
+                onClick={openAddCategory}
+                variant="outline"
+                className="w-full gap-2 rounded-xl border-border/70 bg-card/70 text-[13px] shadow-xs hover:border-primary/30 hover:bg-accent/60"
+              >
+                <Tag className="size-4" /> Add Category
+              </Button>
+              <Button
+                onClick={openCreate}
+                disabled={!selectedCategory}
+                className="w-full gap-2 rounded-xl gradient-primary text-[13px] text-white shadow-glow hover:brightness-105"
+              >
+                <Plus className="size-4" /> Add Device
+              </Button>
+            </div>
           </div>
         </motion.div>
 
         {/* Device category picker — responsive grid */}
-        <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 items-stretch gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
           {filteredDeviceCategories.map((cat) => {
             const live = categories?.find((c: any) => c.slug === cat.slug);
             const count = live?.productCount ?? 0;
@@ -681,90 +711,143 @@ export default function AdminHealthcareDevices() {
                 key={cat._id || cat.slug}
                 type="button"
                 onClick={() => setSelectedSlug(cat.slug)}
-                className={`group flex h-full min-w-0 flex-col items-center rounded-xl border p-3 text-center transition-all duration-300 cursor-pointer sm:p-4 ${
+                aria-pressed={isSelected}
+                className={`group relative flex h-full min-w-0 cursor-pointer flex-col items-center overflow-hidden rounded-2xl border p-3.5 text-center transition-all duration-300 sm:p-4 ${
                   isSelected
-                    ? "border-primary/40 bg-primary/5 shadow-md"
-                    : "border-border/60 bg-card shadow-sm hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md"
+                    ? "border-primary/35 bg-primary/[0.06] shadow-card-hover ring-1 ring-primary/15"
+                    : "border-border/60 bg-card shadow-xs hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-card-hover"
                 }`}
               >
-                <span className={`flex size-10 sm:size-12 shrink-0 items-center justify-center rounded-xl transition-colors duration-300 ${
-                  isSelected ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary"
-                }`}>
+                <span
+                  className={`flex size-11 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 sm:size-12 ${
+                    isSelected
+                      ? "gradient-primary text-white shadow-glow"
+                      : "bg-primary/[0.07] text-primary ring-1 ring-primary/10 ring-inset group-hover:bg-primary/10"
+                  }`}
+                >
                   <DeviceIcon slug={cat.slug} />
                 </span>
-                <span className={`mt-2 w-full text-xs sm:text-sm font-semibold leading-snug truncate ${isSelected ? "text-primary" : "text-foreground group-hover:text-primary"} transition-colors`}>
+                <span
+                  className={`mt-2.5 w-full truncate text-[12.5px] font-semibold leading-snug tracking-tight transition-colors sm:text-[13px] ${
+                    isSelected ? "text-primary" : "text-foreground group-hover:text-primary"
+                  }`}
+                >
                   {cat.name}
                 </span>
-                <Badge variant="secondary" className="mt-1.5 text-[10px]">
+                <span
+                  className={`mt-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums transition-colors ${
+                    isSelected
+                      ? "bg-primary/10 text-primary"
+                      : "bg-muted text-muted-foreground group-hover:bg-primary/[0.08] group-hover:text-primary"
+                  }`}
+                >
                   {count} {count === 1 ? "device" : "devices"}
-                </Badge>
+                </span>
               </button>
             );
           })}
         </div>
 
         {/* Products in the selected device category */}
-        <Card className="border-border/60">
+        <Card className="gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-sm">
           <CardContent className="p-0">
             {products === undefined ? (
               <div className="flex items-center justify-center py-20">
-                <Loader2 className="size-6 animate-spin text-muted-foreground" />
+                <Loader2 className="size-5 animate-spin text-primary/70" />
               </div>
             ) : products.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-20 text-center">
-                <div className="size-16 rounded-2xl bg-primary/10 flex items-center justify-center mb-4">
-                  <Activity className="size-7 text-primary" />
+              <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+                <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary/[0.08] ring-1 ring-primary/10 ring-inset">
+                  <Activity className="size-6 text-primary" />
                 </div>
-                <h3 className="text-lg font-semibold">No devices in {selectedCategory?.name ?? "this category"}</h3>
-                <p className="text-sm text-muted-foreground mt-1 max-w-sm">
+                <h3 className="text-base font-semibold tracking-tight">
+                  No devices in {selectedCategory?.name ?? "this category"}
+                </h3>
+                <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted-foreground">
                   Add a device product and it will appear automatically on the customer homepage under{" "}
                   {selectedCategory?.name ?? "this category"} — and in the normal Products listing.
                 </p>
-                <Button onClick={openCreate} disabled={!selectedCategory} className="mt-5 gradient-primary text-white">
-                  <Plus className="mr-2 size-4" /> Add First Device
+                <Button
+                  onClick={openCreate}
+                  disabled={!selectedCategory}
+                  className="mt-5 gap-2 rounded-xl gradient-primary text-white shadow-glow"
+                >
+                  <Plus className="size-4" /> Add First Device
                 </Button>
               </div>
             ) : (
               <>
                 {/* Phones: compact cards keep the image, name, manufacturer,
                     price, stock, status and every action separated. */}
-                <div className="divide-y divide-border/60 sm:hidden">
+                <div className="divide-y divide-border/50 sm:hidden">
                   {products.map((product: any) => (
-                    <div key={product._id} className="flex gap-3 p-4">
+                    <div
+                      key={product._id}
+                      className="flex gap-3 p-4 transition-colors hover:bg-muted/30"
+                    >
                       {product.imageUrl ? (
-                        <img src={product.imageUrl} alt={product.name} className="size-14 shrink-0 rounded-lg bg-muted object-cover" />
+                        <img
+                          src={product.imageUrl}
+                          alt={product.name}
+                          className="size-16 shrink-0 rounded-xl bg-muted/60 object-contain p-1 ring-1 ring-border/50"
+                        />
                       ) : (
-                        <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-muted">
-                          <Package className="size-4 text-muted-foreground" />
+                        <div className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-muted/60 ring-1 ring-border/50 ring-inset">
+                          <Package className="size-5 text-muted-foreground/70" />
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="break-words text-sm font-medium leading-snug">{product.name}</p>
+                        <p className="break-words text-[13.5px] font-semibold leading-snug tracking-tight text-foreground">
+                          {product.name}
+                        </p>
                         {product.manufacturer && (
-                          <p className="mt-0.5 truncate text-xs text-muted-foreground">{product.manufacturer}</p>
+                          <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
+                            {product.manufacturer}
+                          </p>
                         )}
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold">
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[15px] font-semibold tabular-nums tracking-tight text-foreground">
                             ₹{product.price}
                             {product.discountPrice && product.discountPrice < product.price && (
-                              <span className="ml-1.5 text-xs font-normal text-muted-foreground line-through">₹{product.discountPrice}</span>
+                              <span className="ml-1.5 text-[11.5px] font-normal text-muted-foreground line-through">
+                                ₹{product.discountPrice}
+                              </span>
                             )}
                           </span>
-                          <Badge variant={product.stockQuantity > 0 ? "secondary" : "destructive"} className="text-xs">
+                          <Badge
+                            variant={product.stockQuantity > 0 ? "secondary" : "destructive"}
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              product.stockQuantity > 0
+                                ? "bg-emerald-500/10 text-emerald-700 ring-1 ring-emerald-600/15 ring-inset dark:text-emerald-400"
+                                : "bg-destructive/10 text-destructive ring-1 ring-destructive/20 ring-inset"
+                            }`}
+                          >
                             Stock: {product.stockQuantity}
                           </Badge>
-                          <Badge variant={product.isActive ? "default" : "secondary"} className={`text-xs ${product.isActive ? "bg-green-100 text-green-700" : ""}`}>
+                          <Badge
+                            variant={product.isActive ? "default" : "secondary"}
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              product.isActive
+                                ? "bg-emerald-500/10 text-emerald-700 ring-1 ring-emerald-600/20 ring-inset dark:text-emerald-400"
+                                : "bg-muted text-muted-foreground ring-1 ring-border/70 ring-inset"
+                            }`}
+                          >
                             {product.isActive ? "Active" : "Inactive"}
                           </Badge>
                         </div>
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-xs" onClick={() => openEdit(product)}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 rounded-lg border-border/70 px-2.5 text-[11.5px] font-medium hover:border-primary/30 hover:bg-primary/[0.06] hover:text-primary"
+                            onClick={() => openEdit(product)}
+                          >
                             <Pencil className="size-3.5" /> Edit
                           </Button>
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 gap-1.5 px-2.5 text-xs"
+                            className="h-8 gap-1.5 rounded-lg border-border/70 px-2.5 text-[11.5px] font-medium hover:border-primary/30 hover:bg-primary/[0.06] hover:text-primary"
                             onClick={() => toggleActive({ productId: product._id, isActive: !product.isActive })}
                           >
                             <Power className="size-3.5" /> {product.isActive ? "Deactivate" : "Activate"}
@@ -772,7 +855,7 @@ export default function AdminHealthcareDevices() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 gap-1.5 px-2.5 text-xs text-destructive"
+                            className="h-8 gap-1.5 rounded-lg border-border/70 px-2.5 text-[11.5px] font-medium text-destructive hover:border-destructive/30 hover:bg-destructive/[0.06] hover:text-destructive"
                             onClick={() => setDeleteConfirm(product._id)}
                           >
                             <Trash2 className="size-3.5" /> Delete
@@ -787,47 +870,81 @@ export default function AdminHealthcareDevices() {
                 <div className="hidden sm:block">
                   <Table>
                     <TableHeader>
-                      <TableRow>
-                        <TableHead>Device</TableHead>
-                        <TableHead className="text-right">Price</TableHead>
-                        <TableHead className="text-center">Stock</TableHead>
-                        <TableHead className="text-center">Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                      <TableRow className="border-border/60 bg-muted/40 hover:bg-muted/40">
+                        <TableHead className="h-11 px-3 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                          Device
+                        </TableHead>
+                        <TableHead className="h-11 px-3 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                          Price
+                        </TableHead>
+                        <TableHead className="h-11 px-3 text-center text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                          Stock
+                        </TableHead>
+                        <TableHead className="h-11 px-3 text-center text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                          Status
+                        </TableHead>
+                        <TableHead className="h-11 px-3 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                          Actions
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {products.map((product: any) => (
-                        <TableRow key={product._id} className="hover:bg-muted/30 transition-colors">
-                          <TableCell className="whitespace-normal">
+                        <TableRow key={product._id} className="border-border/50 transition-colors hover:bg-muted/30">
+                          <TableCell className="whitespace-normal px-3 py-3">
                             <div className="flex items-center gap-3">
                               {product.imageUrl ? (
-                                <img src={product.imageUrl} alt={product.name} className="size-10 shrink-0 rounded-lg object-cover bg-muted" />
+                                <img
+                                  src={product.imageUrl}
+                                  alt={product.name}
+                                  className="size-11 shrink-0 rounded-xl bg-muted/60 object-contain p-1 ring-1 ring-border/50"
+                                />
                               ) : (
-                                <div className="size-10 shrink-0 rounded-lg bg-muted flex items-center justify-center">
-                                  <Package className="size-4 text-muted-foreground" />
+                                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted/60 ring-1 ring-border/50 ring-inset">
+                                  <Package className="size-4 text-muted-foreground/70" />
                                 </div>
                               )}
                               <div className="min-w-0">
-                                <p className="font-medium text-sm leading-snug break-words">{product.name}</p>
+                                <p className="text-[13px] font-semibold leading-snug tracking-tight break-words text-foreground">
+                                  {product.name}
+                                </p>
                                 {product.manufacturer && (
-                                  <p className="text-xs text-muted-foreground break-words">{product.manufacturer}</p>
+                                  <p className="text-[11.5px] break-words text-muted-foreground">
+                                    {product.manufacturer}
+                                  </p>
                                 )}
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell className="text-right font-medium whitespace-nowrap">
+                          <TableCell className="whitespace-nowrap px-3 py-3 text-right text-[13.5px] font-semibold tabular-nums tracking-tight">
                             ₹{product.price}
                             {product.discountPrice && product.discountPrice < product.price && (
-                              <span className="block text-xs text-muted-foreground line-through">₹{product.discountPrice}</span>
+                              <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground line-through">
+                                ₹{product.discountPrice}
+                              </span>
                             )}
                           </TableCell>
-                          <TableCell className="text-center">
-                            <Badge variant={product.stockQuantity > 0 ? "secondary" : "destructive"} className="text-xs">
+                          <TableCell className="px-3 py-3 text-center">
+                            <Badge
+                              variant={product.stockQuantity > 0 ? "secondary" : "destructive"}
+                              className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${
+                                product.stockQuantity > 0
+                                  ? "bg-emerald-500/10 text-emerald-700 ring-1 ring-emerald-600/15 ring-inset dark:text-emerald-400"
+                                  : "bg-destructive/10 text-destructive ring-1 ring-destructive/20 ring-inset"
+                              }`}
+                            >
                               {product.stockQuantity}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-center">
-                            <Badge variant={product.isActive ? "default" : "secondary"} className={`text-xs ${product.isActive ? "bg-green-100 text-green-700" : ""}`}>
+                          <TableCell className="px-3 py-3 text-center">
+                            <Badge
+                              variant={product.isActive ? "default" : "secondary"}
+                              className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                                product.isActive
+                                  ? "bg-emerald-500/10 text-emerald-700 ring-1 ring-emerald-600/20 ring-inset dark:text-emerald-400"
+                                  : "bg-muted text-muted-foreground ring-1 ring-border/70 ring-inset"
+                              }`}
+                            >
                               {product.isActive ? "Active" : "Inactive"}
                             </Badge>
                           </TableCell>
@@ -836,6 +953,7 @@ export default function AdminHealthcareDevices() {
                               <Button
                                 variant="ghost"
                                 size="icon-sm"
+                                className="rounded-lg text-muted-foreground hover:bg-primary/[0.08] hover:text-primary"
                                 onClick={() => openEdit(product)}
                                 title="Edit"
                                 aria-label={`Edit ${product.name}`}
@@ -845,6 +963,7 @@ export default function AdminHealthcareDevices() {
                               <Button
                                 variant="ghost"
                                 size="icon-sm"
+                                className="rounded-lg text-muted-foreground hover:bg-primary/[0.08] hover:text-primary"
                                 onClick={() => toggleActive({ productId: product._id, isActive: !product.isActive })}
                                 title={product.isActive ? "Deactivate" : "Activate"}
                                 aria-label={`${product.isActive ? "Deactivate" : "Activate"} ${product.name}`}
@@ -854,7 +973,7 @@ export default function AdminHealthcareDevices() {
                               <Button
                                 variant="ghost"
                                 size="icon-sm"
-                                className="text-destructive"
+                                className="rounded-lg text-destructive hover:bg-destructive/10 hover:text-destructive"
                                 onClick={() => setDeleteConfirm(product._id)}
                                 title="Delete"
                                 aria-label={`Delete ${product.name}`}
@@ -872,9 +991,12 @@ export default function AdminHealthcareDevices() {
             )}
           </CardContent>
         </Card>
-        <p className="text-xs text-muted-foreground">
-          {products?.length ?? 0} device(s) in {selectedCategory?.name ?? "selected category"} — stock and pricing are
-          managed through the same inventory system as all products.
+        <p className="flex items-start gap-2 rounded-xl border border-border/50 bg-muted/30 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+          <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden="true" />
+          <span>
+            {products?.length ?? 0} device(s) in {selectedCategory?.name ?? "selected category"} — stock and pricing are
+            managed through the same inventory system as all products.
+          </span>
         </p>
 
         {/* Add/Edit Device Dialog — same product form/data structure as Products */}
