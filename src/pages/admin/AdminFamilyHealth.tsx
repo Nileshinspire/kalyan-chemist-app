@@ -51,6 +51,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
+import { AnimatePresence } from "framer-motion";
+import { FamilySlidePanel } from "@/components/family/FamilyScreens";
 
 type MeasurementType = {
   key: string;
@@ -385,20 +387,35 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
   return (
     <AdminLayout>
       <div className="space-y-5 sm:space-y-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
-              <HeartHandshake className="size-6 text-primary" /> Family Health
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Feature availability, measurement configuration and privacy-safe usage
-              oversight.
-            </p>
+        <div className="relative overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/[0.09] via-primary/[0.03] to-card p-4 shadow-sm sm:p-6">
+          <div
+            className="pointer-events-none absolute -top-24 -right-12 size-56 rounded-full bg-primary/10 blur-3xl"
+            aria-hidden="true"
+          />
+          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3.5">
+              <div className="hidden size-11 shrink-0 items-center justify-center rounded-2xl gradient-primary text-white shadow-glow sm:flex">
+                <HeartHandshake className="size-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-[26px]">
+                  Family Health
+                </h1>
+                <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
+                  Feature availability, measurement configuration and privacy-safe usage
+                  oversight.
+                </p>
+              </div>
+            </div>
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="w-full gap-2 rounded-xl gradient-primary text-white shadow-glow hover:brightness-105 sm:w-auto"
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+              Save settings
+            </Button>
           </div>
-          <Button onClick={handleSave} disabled={saving} className="w-full sm:w-auto">
-            {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-            Save settings
-          </Button>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
@@ -414,23 +431,27 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                 aria-pressed={active}
               >
                 <Card
-                  className={`h-full transition-all ${
+                  className={`h-full rounded-2xl transition-all duration-300 ${
                     active
-                      ? "border-primary/60 ring-1 ring-primary/20"
-                      : "border-border/60 hover:-translate-y-0.5 hover:border-primary/30"
+                      ? "border-primary/40 bg-primary/[0.04] shadow-card-hover ring-1 ring-primary/15"
+                      : "border-border/60 shadow-xs hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-card-hover"
                   }`}
                 >
                   <CardContent className="flex items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
                     <div
-                      className={`flex size-9 shrink-0 items-center justify-center rounded-xl sm:size-10 ${
-                        active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors sm:size-11 ${
+                        active
+                          ? "gradient-primary text-white shadow-glow"
+                          : "bg-primary/[0.08] text-primary ring-1 ring-primary/10 ring-inset"
                       }`}
                     >
                       <Icon className="size-4 sm:size-5" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xl font-bold leading-none sm:text-2xl">{stat.value}</p>
-                      <p className="mt-1 text-[10px] leading-tight text-muted-foreground sm:text-xs">
+                      <p className="text-xl font-semibold leading-none tracking-tight tabular-nums sm:text-2xl">
+                        {stat.value}
+                      </p>
+                      <p className="mt-1 text-[10.5px] font-medium leading-tight text-muted-foreground sm:text-xs">
                         {stat.label}
                       </p>
                       <p className="mt-0.5 hidden text-[10px] text-muted-foreground lg:block">
@@ -444,12 +465,14 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
           })}
         </div>
 
+        <AnimatePresence initial={false} mode="wait">
         {view && (
-          <Card className="border-primary/20">
+          <FamilySlidePanel key={view}>
+          <Card className="overflow-hidden rounded-2xl border-primary/20 shadow-sm">
             <CardHeader className="pb-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <CardTitle className="text-base">{viewTitle}</CardTitle>
+                  <CardTitle className="text-base tracking-tight">{viewTitle}</CardTitle>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {view === "readings"
                       ? "Reading activity is shown without values or notes to protect customer health data."
@@ -458,7 +481,12 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                         : "Live records from the Family Health database."}
                   </p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => setView(null)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 rounded-xl border-border/70 text-[11px]"
+                  onClick={() => setView(null)}
+                >
                   <ArrowLeft className="size-3.5" /> Back
                 </Button>
               </div>
@@ -477,7 +505,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                   <div className="overflow-x-auto">
                     <Table>
                       <TableHeader>
-                        <TableRow>
+                        <TableRow className="border-border/60 bg-muted/40 hover:bg-muted/40">
                           <TableHead>Member</TableHead>
                           <TableHead>Customer</TableHead>
                           <TableHead>Readings</TableHead>
@@ -523,7 +551,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                   <div className="overflow-x-auto">
                     <Table>
                       <TableHeader>
-                        <TableRow>
+                        <TableRow className="border-border/60 bg-muted/40 hover:bg-muted/40">
                           <TableHead>Date</TableHead>
                           <TableHead>Member</TableHead>
                           <TableHead>Measurement</TableHead>
@@ -568,7 +596,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                   <div className="overflow-x-auto">
                     <Table>
                       <TableHeader>
-                        <TableRow>
+                        <TableRow className="border-border/60 bg-muted/40 hover:bg-muted/40">
                           <TableHead>Report</TableHead>
                           <TableHead>Member</TableHead>
                           <TableHead>Date</TableHead>
@@ -613,7 +641,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                   <div className="overflow-x-auto">
                     <Table>
                       <TableHeader>
-                        <TableRow>
+                        <TableRow className="border-border/60 bg-muted/40 hover:bg-muted/40">
                           <TableHead>Customer</TableHead>
                           <TableHead>Members</TableHead>
                           <TableHead>Readings</TableHead>
@@ -644,10 +672,12 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                 ))}
             </CardContent>
           </Card>
+          </FamilySlidePanel>
         )}
+        </AnimatePresence>
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-          <Card className="border-border/60">
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Feature availability</CardTitle>
             </CardHeader>
@@ -680,7 +710,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
             </CardContent>
           </Card>
 
-          <Card className="border-border/60">
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Usage by measurement type</CardTitle>
             </CardHeader>
@@ -698,7 +728,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                         </span>
                         <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
                           <div
-                            className="h-full rounded-full bg-primary"
+                            className="h-full rounded-full gradient-primary"
                             style={{ width: `${(row.count / max) * 100}%` }}
                           />
                         </div>
@@ -724,7 +754,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
           </Card>
         </div>
 
-        <Card className="border-border/60">
+        <Card className="rounded-2xl border-border/60 shadow-sm">
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <CardTitle className="text-base">Measurement types</CardTitle>
@@ -743,8 +773,10 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
               return (
                 <div
                   key={type.key}
-                  className={`rounded-xl border p-3 ${
-                    active ? "border-border/60" : "border-dashed border-border/70 bg-muted/20"
+                  className={`rounded-xl border p-3 transition-colors sm:p-4 ${
+                    active
+                      ? "border-border/60 bg-card hover:border-primary/20"
+                      : "border-dashed border-border/70 bg-muted/20"
                   }`}
                 >
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -843,7 +875,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
           </CardContent>
         </Card>
 
-        <Card className="border-border/60">
+        <Card className="rounded-2xl border-border/60 shadow-sm">
           <CardHeader>
             <CardTitle className="text-base">Educational information</CardTitle>
             <p className="text-xs text-muted-foreground">
