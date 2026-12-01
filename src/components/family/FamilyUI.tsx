@@ -42,7 +42,7 @@ export function FamilyPage({
 }) {
   return (
     <div
-      className={`mx-auto w-full max-w-6xl px-4 pb-14 pt-4 sm:px-6 sm:pt-6 lg:py-9 ${className}`}
+      className={`mx-auto w-full max-w-7xl px-4 pb-16 pt-4 sm:px-6 sm:pt-6 lg:py-10 ${className}`}
     >
       {children}
     </div>
@@ -115,9 +115,9 @@ export function FamilyChip({
   tone?: "primary" | "neutral" | "danger";
 }) {
   const tones = {
-    primary: "bg-background/70 text-primary ring-primary/15",
-    neutral: "bg-background/70 text-muted-foreground ring-border/60",
-    danger: "bg-destructive/[0.07] text-destructive ring-destructive/15",
+    primary: "bg-primary/[0.08] text-primary ring-primary/20",
+    neutral: "bg-muted/70 text-muted-foreground ring-border/60",
+    danger: "bg-destructive/[0.08] text-destructive ring-destructive/20",
   } as const;
   return (
     <span
@@ -154,11 +154,20 @@ export function FamilyHero({
   art?: boolean;
 }) {
   return (
-    <section className="relative isolate overflow-hidden rounded-[26px] border border-primary/15 bg-gradient-to-br from-primary/[0.12] via-primary/[0.045] to-card shadow-sm">
+    <section className="relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/[0.14] via-primary/[0.05] to-card shadow-[0_18px_48px_-24px_oklch(0.42_0.09_170/0.22)] ring-1 ring-primary/5">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute -right-20 -top-28 size-72 rounded-full bg-primary/[0.12] blur-3xl" />
-        <div className="absolute -bottom-32 left-1/4 size-64 rounded-full bg-primary/[0.07] blur-3xl" />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/25 to-transparent" />
+        <div className="absolute -right-16 -top-24 size-80 rounded-full bg-primary/[0.16] blur-3xl" />
+        <div className="absolute -bottom-28 left-1/3 size-72 rounded-full bg-emerald-300/[0.10] blur-3xl" />
+        <div className="absolute right-1/4 top-1/2 size-40 rounded-full bg-primary/[0.06] blur-2xl" />
+        <svg aria-hidden="true" className="absolute inset-0 h-full w-full opacity-[0.035]" viewBox="0 0 400 200" preserveAspectRatio="none">
+          <defs>
+            <pattern id="fh-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+              <path d="M 24 0 L 0 0 0 24" fill="none" stroke="currentColor" strokeWidth="0.6" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#fh-grid)" />
+        </svg>
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/35 to-transparent" />
       </div>
       <div className="relative flex flex-col gap-5 p-4 sm:p-6 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
         <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-4">
@@ -242,9 +251,9 @@ export function FamilyStatTile({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`group relative min-w-0 overflow-hidden rounded-2xl border p-3 text-left shadow-xs transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:translate-y-0 sm:p-4 ${
+      className={`group relative min-w-0 overflow-hidden rounded-2xl border p-3.5 text-left shadow-[0_1px_2px_oklch(0_0_0/0.04),0_8px_24px_-12px_oklch(0.42_0.09_170/0.10)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_1px_2px_oklch(0_0_0/0.04),0_16px_32px_-12px_oklch(0.42_0.09_170/0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 active:translate-y-0 sm:p-4 ${
         active
-          ? "border-primary/40 bg-primary/[0.045] ring-1 ring-primary/15"
+          ? "border-primary/40 bg-gradient-to-br from-primary/[0.06] to-card ring-1 ring-primary/20"
           : "border-border/60 bg-card hover:border-primary/30"
       }`}
     >
@@ -296,12 +305,12 @@ export function FamilySectionCard({
 }) {
   return (
     <Card
-      className={`gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-xs ${className}`}
+      className={`gap-0 overflow-hidden rounded-2xl border-border/60 py-0 shadow-[0_1px_2px_oklch(0_0_0/0.04),0_8px_24px_-12px_oklch(0.42_0.09_170/0.08)] ${className}`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/50 bg-gradient-to-r from-primary/[0.055] via-primary/[0.02] to-transparent px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/50 bg-gradient-to-r from-primary/[0.07] via-primary/[0.025] to-transparent px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-start gap-2.5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/[0.09] text-primary ring-1 ring-inset ring-primary/10">
-            <Icon className="size-4" />
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/[0.14] to-primary/[0.06] text-primary ring-1 ring-inset ring-primary/15 shadow-sm">
+            <Icon className="size-4.5" />
           </span>
           <div className="min-w-0">
             <h2 className="text-[14px] font-semibold leading-tight tracking-tight text-foreground">
@@ -333,9 +342,9 @@ export function FamilyEmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-xl border border-dashed border-border/70 bg-muted/15 px-4 py-9 text-center">
-      <span className="flex size-11 items-center justify-center rounded-2xl bg-primary/[0.07] text-primary ring-1 ring-inset ring-primary/10">
-        <Icon className="size-5" />
+    <div className="flex flex-col items-center rounded-2xl border border-dashed border-primary/20 bg-gradient-to-b from-primary/[0.04] to-muted/10 px-4 py-10 text-center">
+      <span className="flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/[0.14] to-primary/[0.05] text-primary ring-1 ring-inset ring-primary/15 shadow-sm">
+        <Icon className="size-6" />
       </span>
       <p className="mt-2.5 text-sm font-semibold text-foreground">{title}</p>
       <p className="mt-1 max-w-sm text-[11.5px] leading-relaxed text-muted-foreground">{body}</p>
@@ -346,7 +355,7 @@ export function FamilyEmptyState({
 
 export function FamilyPrivacyNote({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-start gap-2.5 overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/[0.06] to-background p-3.5">
+    <div className="flex items-start gap-3 overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/[0.07] via-primary/[0.03] to-background p-4 shadow-[0_1px_2px_oklch(0_0_0/0.03)]">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-inset ring-primary/10">
         <ShieldCheck className="size-4" />
       </span>
@@ -379,10 +388,10 @@ export function MemberCard({
   const age = memberAge(member.dateOfBirth);
 
   return (
-    <Card className="group relative flex h-full flex-col gap-0 overflow-hidden rounded-2xl border-border/60 bg-card py-0 shadow-xs transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-card-hover">
+    <Card className="group relative flex h-full flex-col gap-0 overflow-hidden rounded-2xl border-border/60 bg-card py-0 shadow-[0_1px_2px_oklch(0_0_0/0.04),0_8px_24px_-12px_oklch(0.42_0.09_170/0.08)] transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-[0_1px_2px_oklch(0_0_0/0.04),0_18px_36px_-12px_oklch(0.42_0.09_170/0.22)]">
       <div
         aria-hidden="true"
-        className="h-[3px] w-full bg-gradient-to-r from-primary/50 via-primary/20 to-transparent"
+        className="h-[3px] w-full bg-gradient-to-r from-primary/70 via-emerald-400/40 to-transparent"
       />
       <CardContent className="flex flex-1 flex-col p-4">
         <div className="flex items-start gap-3">
@@ -395,7 +404,7 @@ export function MemberCard({
             <MemberAvatar
               name={member.name}
               photoUrl={member.photoUrl}
-              className="size-14 rounded-2xl text-sm shadow-sm ring-1 ring-border/50"
+              className="size-14 rounded-2xl text-sm shadow-md ring-2 ring-background"
             />
             <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground shadow-sm transition-transform group-hover/photo:scale-105">
               <Camera className="size-2.5" />
@@ -529,7 +538,7 @@ export function AddMemberButton({
   return (
     <Button
       size="sm"
-      className={`h-10 gap-2 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow hover:brightness-105 ${className}`}
+      className={`h-10 gap-2 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow hover:brightness-105 hover:-translate-y-0.5 transition-all ${className}`}
       onClick={onClick}
     >
       <Plus className="size-4" />

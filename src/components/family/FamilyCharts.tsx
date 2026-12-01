@@ -126,7 +126,7 @@ export function MeasurementChart({
 
   if (allPoints.length === 0) {
     return (
-      <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-border/70 px-4 text-center text-xs text-muted-foreground">
+      <div className="flex min-h-44 items-center justify-center rounded-2xl border border-dashed border-primary/20 bg-primary/[0.03] px-4 text-center text-xs text-muted-foreground">
         {emptyLabel}
       </div>
     );
@@ -185,7 +185,7 @@ export function MeasurementChart({
         </span>
       </div>
 
-      <div className="min-h-10 rounded-lg bg-primary/[0.05] px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground">
+      <div className="min-h-10 rounded-xl border border-primary/15 bg-gradient-to-r from-primary/[0.06] to-transparent px-3 py-2 text-[11px] leading-relaxed text-foreground shadow-xs">
         {selected ? (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="font-semibold" style={{ color: selected.color }}>
