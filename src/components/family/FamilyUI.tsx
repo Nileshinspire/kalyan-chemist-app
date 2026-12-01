@@ -153,19 +153,21 @@ export function FamilyHero({
   actions?: ReactNode;
   art?: boolean;
 }) {
+  const id = useId().replace(/:/g, "");
   return (
-    <section className="relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/[0.14] via-primary/[0.05] to-card shadow-[0_18px_48px_-24px_oklch(0.42_0.09_170/0.22)] ring-1 ring-primary/5">
+    <section className="relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/[0.18] via-primary/[0.07] to-card px-4 py-6 shadow-[0_24px_60px_-30px_oklch(0.42_0.09_170/0.38)] ring-1 ring-primary/5 sm:px-6 sm:py-7">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute -right-16 -top-24 size-80 rounded-full bg-primary/[0.16] blur-3xl" />
-        <div className="absolute -bottom-28 left-1/3 size-72 rounded-full bg-emerald-300/[0.10] blur-3xl" />
-        <div className="absolute right-1/4 top-1/2 size-40 rounded-full bg-primary/[0.06] blur-2xl" />
+        <div className="absolute -right-20 -top-28 size-84 rounded-full bg-primary/[0.20] blur-3xl" />
+        <div className="absolute -bottom-32 left-1/3 size-72 rounded-full bg-emerald-300/[0.12] blur-3xl" />
+        <div className="absolute right-1/4 top-1/2 size-40 rounded-full bg-primary/[0.07] blur-2xl" />
+        <div className="absolute -left-16 bottom-0 size-56 rounded-full bg-emerald-200/[0.12] blur-3xl" />
         <svg aria-hidden="true" className="absolute inset-0 h-full w-full opacity-[0.035]" viewBox="0 0 400 200" preserveAspectRatio="none">
           <defs>
-            <pattern id="fh-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <pattern id={`fh-grid-${id}`} width="24" height="24" patternUnits="userSpaceOnUse">
               <path d="M 24 0 L 0 0 0 24" fill="none" stroke="currentColor" strokeWidth="0.6" />
             </pattern>
           </defs>
-          <rect width="100%" height="100%" fill="url(#fh-grid)" />
+          <rect width="100%" height="100%" fill={`url(#fh-grid-${id})`} />
         </svg>
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/35 to-transparent" />
       </div>
@@ -223,7 +225,7 @@ export function FamilyHero({
           </div>
         </div>
         {art && (
-          <HealthPulseArt className="hidden h-[132px] w-[268px] shrink-0 text-primary sm:block" />
+          <HealthPulseArt className="h-24 w-52 shrink-0 text-primary sm:h-[132px] sm:w-[268px]" />
         )}
       </div>
     </section>
