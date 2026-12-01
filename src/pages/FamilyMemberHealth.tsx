@@ -52,6 +52,7 @@ import {
   ReportDialog,
 } from "@/components/family/FamilyDialogs";
 import { TrendChart } from "@/components/family/FamilyCharts";
+import { readingContextLabel } from "@/components/family/analytics";
 import {
   familyPaths,
   useFamilyBack,
@@ -130,7 +131,16 @@ export default function FamilyMemberHealth() {
   const activeType = selectedType || activeTypes[0]?.key || types[0]?.key || "";
   const typeReadings = allReadings.filter((r) => r.typeKey === activeType);
   const latest = typeReadings[0];
-  const previous = typeReadings[1];
+  // Only compare compatible readings: same member (this list), same type,
+  // same unit and the same measurement context (e.g. fasting glucose).
+  const previous = latest
+    ? (typeReadings.find(
+        (reading) =>
+          reading._id !== latest._id &&
+          reading.unit === latest.unit &&
+          (reading.context ?? "") === (latest.context ?? ""),
+      ) ?? null)
+    : null;
   const comparison =
     latest && previous ? Number((latest.value - previous.value).toFixed(1)) : null;
   const typeLabel = (key: string) => types.find((type) => type.key === key)?.label ?? key;
@@ -311,6 +321,15 @@ export default function FamilyMemberHealth() {
               variant="outline"
               size="sm"
               className="h-10 w-full gap-2 rounded-xl border-border/60 bg-background/70 text-xs font-semibold sm:w-auto"
+              onClick={() => navigate(familyPaths.analytics(member._id))}
+            >
+              <TrendingUp className="size-4" />
+              Health analytics
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-10 w-full gap-2 rounded-xl border-border/60 bg-background/70 text-xs font-semibold sm:w-auto"
               onClick={() => setProfileOpen(true)}
             >
               <Pencil className="size-4" />
@@ -414,6 +433,9 @@ export default function FamilyMemberHealth() {
                         </p>
                         <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
                           {formatFamilyDateTime(latest!.recordedAt)}
+                          {readingContextLabel(latest!)
+                            ? ` · ${readingContextLabel(latest!)}`
+                            : ""}
                         </p>
                       </div>
                       <div className="rounded-2xl border border-border/60 bg-muted/35 p-4">
@@ -488,6 +510,9 @@ export default function FamilyMemberHealth() {
                               </p>
                               <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
                                 {formatFamilyDateTime(reading.recordedAt)}
+                                {readingContextLabel(reading)
+                                  ? ` · ${readingContextLabel(reading)}`
+                                  : ""}
                               </p>
                               {reading.notes && (
                                 <p className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">

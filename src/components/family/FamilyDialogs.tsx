@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Upload } from "lucide-react";
+import { CheckCircle2, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { useLanguage } from "@/context/LanguageContext";
 import type {
@@ -39,6 +39,13 @@ import type {
   HealthReading,
   MeasurementType,
 } from "@/components/family/types";
+import {
+  contextOptions,
+  deltaOf,
+  findPreviousReading,
+  formatDeltaValue,
+} from "@/components/family/analytics";
+import { formatFamilyDateTime, readingDisplay } from "@/components/family/format";
 
 const RELATIONSHIPS = ["self", "father", "mother", "child", "spouse", "other"] as const;
 
@@ -359,12 +366,137 @@ export function MemberDeleteDialog({
   );
 }
 
+function SavedReadingPanel({
+  saved,
+  onClose,
+  onAnother,
+}: {
+  saved: SavedComparison;
+  onClose: () => void;
+  onAnother: () => void;
+}) {
+  const { type, latest, previous } = saved;
+  const context = contextOptions(type.key).find(
+    (option) => option.key === latest.context,
+  )?.label;
+  const latestDisplay =
+    latest.secondaryValue !== undefined
+      ? `${latest.value}/${latest.secondaryValue} ${type.unit}`
+      : `${latest.value} ${type.unit}`;
+  const primary = previous ? deltaOf(latest.value, previous.value) : null;
+  const secondary =
+    previous &&
+    latest.secondaryValue !== undefined &&
+    previous.secondaryValue !== undefined
+      ? deltaOf(latest.secondaryValue, previous.secondaryValue)
+      : null;
+
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl border border-primary/20 bg-primary/[0.06] p-3">
+        <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary/80">
+          <CheckCircle2 className="size-3.5" /> Latest reading
+        </p>
+        <p className="mt-0.5 break-words text-xl font-bold tabular-nums">{latestDisplay}</p>
+        <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
+          {formatFamilyDateTime(latest.recordedAt)}
+          {context ? ` · ${context}` : ""}
+        </p>
+      </div>
+
+      {previous ? (
+        <div className="rounded-xl border border-border/60 bg-muted/35 p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+            Previous reading
+          </p>
+          <p className="mt-0.5 break-words text-lg font-bold tabular-nums">
+            {readingDisplay(previous)}
+          </p>
+          <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
+            {formatFamilyDateTime(previous.recordedAt)}
+          </p>
+          <div className="mt-2 space-y-1.5 text-[11px] leading-relaxed">
+            {primary && (
+              <p className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-foreground">{type.label}:</span>
+                <span className="rounded bg-background px-1.5 py-0.5 font-semibold tabular-nums">
+                  {formatDeltaValue(primary.value)} {type.unit}
+                </span>
+                {primary.percent !== null && (
+                  <span className="text-muted-foreground">
+                    ({formatDeltaValue(primary.percent)}%)
+                  </span>
+                )}
+              </p>
+            )}
+            {secondary && (
+              <p className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-foreground">{type.secondaryLabel}:</span>
+                <span className="rounded bg-background px-1.5 py-0.5 font-semibold tabular-nums">
+                  {formatDeltaValue(secondary.value)} {type.secondaryUnit ?? type.unit}
+                </span>
+                {secondary.percent !== null && (
+                  <span className="text-muted-foreground">
+                    ({formatDeltaValue(secondary.percent)}%)
+                  </span>
+                )}
+              </p>
+            )}
+            <p className="text-muted-foreground">
+              {primary && primary.value > 0
+                ? "Higher"
+                : primary && primary.value < 0
+                  ? "Lower"
+                  : "Same"}{" "}
+              than the previous compatible reading.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <p className="rounded-xl border border-dashed border-border/70 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+          This is the first {type.label.toLowerCase()} reading in this context. The next saved
+          reading will be compared with it.
+        </p>
+      )}
+
+      <DialogFooter className="gap-2 sm:gap-0">
+        <Button
+          variant="outline"
+          className="h-10 w-full sm:w-auto"
+          onClick={onClose}
+        >
+          Done
+        </Button>
+        <Button
+          className="h-10 w-full gradient-primary text-white sm:w-auto"
+          onClick={onAnother}
+        >
+          Add another
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
 type ReadingFormState = {
   typeKey: string;
   value: string;
   secondaryValue: string;
+  /** Measurement context (glucose fasting/post-meal/random, pulse context). */
+  context: string;
   recordedAt: string;
   notes: string;
+};
+
+type SavedComparison = {
+  type: MeasurementType;
+  latest: {
+    value: number;
+    secondaryValue?: number;
+    context?: string;
+    recordedAt: number;
+  };
+  previous: HealthReading | null;
 };
 
 /** Add or edit a health reading for a member. */
@@ -395,21 +527,31 @@ export function ReadingDialog({
     typeKey: "",
     value: "",
     secondaryValue: "",
+    context: "",
     recordedAt: dateTimeInput(Date.now()),
     notes: "",
   });
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<SavedComparison | null>(null);
   const editingId = editing?._id ?? null;
   const maxReadingTime = dateTimeInput(Date.now());
+  // Previous compatible readings of the selected type, used to show the
+  // latest-vs-previous comparison immediately after saving a new reading.
+  const previousReadings = useQuery(
+    api.healthTracker.list,
+    open && !editing && form.typeKey ? { memberId, typeKey: form.typeKey } : "skip",
+  );
 
   useEffect(() => {
     if (!open) return;
+    setSaved(null);
     if (editing) {
       setForm({
         typeKey: editing.typeKey,
         value: String(editing.value),
         secondaryValue:
           editing.secondaryValue !== undefined ? String(editing.secondaryValue) : "",
+        context: editing.context ?? "",
         recordedAt: dateTimeInput(editing.recordedAt),
         notes: editing.notes ?? "",
       });
@@ -420,6 +562,7 @@ export function ReadingDialog({
       typeKey: defaultTypeKey || first?.key || "",
       value: "",
       secondaryValue: "",
+      context: "",
       recordedAt: dateTimeInput(Date.now()),
       notes: "",
     });
@@ -452,6 +595,7 @@ export function ReadingDialog({
       toast.error(t("dateTime"));
       return;
     }
+    const context = form.context.trim() || undefined;
     setSaving(true);
     try {
       if (editing) {
@@ -459,23 +603,37 @@ export function ReadingDialog({
           readingId: editing._id,
           value,
           secondaryValue: secondaryValue ?? null,
+          context: context ?? null,
           recordedAt,
           notes: form.notes.trim() || undefined,
         });
         toast.success(t("readingUpdated"));
+        onSaved?.(type.key);
+        onOpenChange(false);
       } else {
+        const previous = findPreviousReading((previousReadings ?? []) as HealthReading[], {
+          typeKey: type.key,
+          unit: type.unit,
+          context,
+        });
         await addReading({
           memberId,
           typeKey: type.key,
           value,
           secondaryValue,
+          context,
           recordedAt,
           notes: form.notes.trim() || undefined,
         });
         toast.success(t("readingAdded"));
+        onSaved?.(type.key);
+        // Keep the dialog open with the automatic latest-vs-previous view.
+        setSaved({
+          type,
+          latest: { value, secondaryValue, context, recordedAt },
+          previous,
+        });
       }
-      onSaved?.(type.key);
-      onOpenChange(false);
     } catch (error: unknown) {
       toast.error(errorText(error, t("somethingWentWrong")));
     } finally {
@@ -487,18 +645,38 @@ export function ReadingDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{editing ? t("editReading") : t("addReading")}</DialogTitle>
+          <DialogTitle>
+            {saved ? "Reading saved" : editing ? t("editReading") : t("addReading")}
+          </DialogTitle>
           <DialogDescription>
             {memberName} · {t("memberProfile")}
           </DialogDescription>
         </DialogHeader>
+        {saved ? (
+          <SavedReadingPanel
+            saved={saved}
+            onClose={() => onOpenChange(false)}
+            onAnother={() => {
+              setSaved(null);
+              setForm({
+                ...form,
+                value: "",
+                secondaryValue: "",
+                context: "",
+                notes: "",
+                recordedAt: dateTimeInput(Date.now()),
+              });
+            }}
+          />
+        ) : (
+          <>
         <div className="space-y-3.5">
           <div className="space-y-1.5">
             <Label>{t("measurementType")}</Label>
             <Select
               value={form.typeKey}
               onValueChange={(value) =>
-                setForm({ ...form, typeKey: value, secondaryValue: "" })
+                setForm({ ...form, typeKey: value, secondaryValue: "", context: "" })
               }
               disabled={!!editing}
             >
@@ -543,6 +721,32 @@ export function ReadingDialog({
               />
             </div>
           )}
+          {selectedType && contextOptions(selectedType.key).length > 0 && (
+            <div className="space-y-1.5">
+              <Label>Measurement context</Label>
+              <Select
+                value={form.context || "unset"}
+                onValueChange={(value) =>
+                  setForm({ ...form, context: value === "unset" ? "" : value })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unset">Not specified</SelectItem>
+                  {contextOptions(selectedType.key).map((option) => (
+                    <SelectItem key={option.key} value={option.key}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[10px] leading-relaxed text-muted-foreground">
+                Readings are compared only within the same context.
+              </p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="reading-time">{t("dateTime")}</Label>
             <Input
@@ -582,6 +786,8 @@ export function ReadingDialog({
             {t("save")}
           </Button>
         </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

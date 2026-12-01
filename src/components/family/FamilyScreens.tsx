@@ -18,6 +18,7 @@ import type { FamilySection } from "@/components/family/types";
  *   /family-health/health-records           family records       (level 1)
  *   /family-health/reports                  family reports       (level 1)
  *   /family-health/:memberId                member profile       (level 2)
+ *   /family-health/:memberId/analytics      health analytics     (level 3)
  *   /family-health/:memberId/:section       member section       (level 3)
  *
  * `FamilyHealthLayout` keeps the header and footer mounted and animates the
@@ -35,6 +36,7 @@ export const familyPaths = {
   healthRecords: "/family-health/health-records",
   reports: "/family-health/reports",
   member: (memberId: string) => `/family-health/${memberId}`,
+  analytics: (memberId: string) => `/family-health/${memberId}/analytics`,
   section: (memberId: string, section: FamilySection) =>
     `/family-health/${memberId}/${section}`,
 };

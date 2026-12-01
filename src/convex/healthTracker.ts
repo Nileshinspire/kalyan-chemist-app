@@ -86,6 +86,26 @@ async function loadSettings(ctx: any) {
   return await ctx.db.query("health_tracker_settings").first();
 }
 
+/**
+ * Contexts that are clinically meaningful for a measurement type. A reading
+ * with a context is only ever compared with another reading of the same
+ * context, so fasting and post-meal glucose are never averaged together.
+ */
+const CONTEXTS_BY_TYPE: Record<string, string[]> = {
+  blood_sugar: ["fasting", "post_meal", "random"],
+  pulse: ["resting", "post_activity"],
+};
+
+function cleanContext(typeKey: string, value: string | undefined) {
+  const context = value?.trim();
+  if (!context) return undefined;
+  const allowed = CONTEXTS_BY_TYPE[typeKey] ?? [];
+  if (!allowed.includes(context)) {
+    throw new Error("Choose a valid context for this measurement.");
+  }
+  return context;
+}
+
 /** Public tracker configuration. Contains no customer data. */
 export const getConfig = query({
   args: {},
@@ -123,6 +143,7 @@ export const list = query({
       value: r.value,
       secondaryValue: r.secondaryValue,
       unit: r.unit,
+      context: r.context,
       recordedAt: r.recordedAt,
       notes: r.notes,
       createdAt: r.createdAt,
@@ -137,6 +158,7 @@ export const addReading = mutation({
     typeKey: v.string(),
     value: v.number(),
     secondaryValue: v.optional(v.number()),
+    context: v.optional(v.string()),
     recordedAt: v.number(),
     notes: v.optional(v.string()),
   },
@@ -192,6 +214,7 @@ export const addReading = mutation({
       value: args.value,
       secondaryValue: type.secondaryLabel ? args.secondaryValue : undefined,
       unit: type.unit,
+      context: cleanContext(type.key, args.context),
       recordedAt: args.recordedAt,
       notes: notes || undefined,
       createdAt: now,
@@ -206,6 +229,7 @@ export const updateReading = mutation({
     readingId: v.id("health_readings"),
     value: v.number(),
     secondaryValue: v.optional(v.union(v.number(), v.null())),
+    context: v.optional(v.union(v.string(), v.null())),
     recordedAt: v.number(),
     notes: v.optional(v.string()),
   },
@@ -247,6 +271,8 @@ export const updateReading = mutation({
     await ctx.db.patch(reading._id, {
       value: args.value,
       secondaryValue,
+      context:
+        args.context === null ? undefined : cleanContext(reading.typeKey, args.context),
       recordedAt: args.recordedAt,
       notes: notes || undefined,
       // Keep the unit captured with the original reading. Admin unit changes
