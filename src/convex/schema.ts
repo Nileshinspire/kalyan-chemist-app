@@ -2234,6 +2234,12 @@ const schema = defineSchema(
       value: v.number(),
       secondaryValue: v.optional(v.number()),
       unit: v.string(),
+      /**
+       * Measurement context where one is clinically relevant, e.g. fasting /
+       * post-meal / random for glucose. Absent for measurements that do not
+       * need it. Comparisons only ever pair the same context.
+       */
+      context: v.optional(v.string()),
       recordedAt: v.number(),
       notes: v.optional(v.string()),
       createdAt: v.number(),

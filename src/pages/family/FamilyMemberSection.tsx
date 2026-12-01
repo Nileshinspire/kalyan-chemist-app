@@ -52,6 +52,7 @@ import {
   formatFamilyDateTime,
   readingDisplay,
 } from "@/components/family/format";
+import { readingContextLabel } from "@/components/family/analytics";
 import {
   isFamilySection,
   type FamilyMember,
@@ -324,7 +325,11 @@ export default function FamilyMemberSection() {
                         {readingDisplay(reading)}
                       </p>
                       <p className="mt-0.5 text-[10px] text-muted-foreground">
-                        {typeLabel(reading.typeKey)} · {formatFamilyDateTime(reading.recordedAt)}
+                        {typeLabel(reading.typeKey)}
+                        {readingContextLabel(reading)
+                          ? ` · ${readingContextLabel(reading)}`
+                          : ""}{" "}
+                        · {formatFamilyDateTime(reading.recordedAt)}
                       </p>
                       {reading.notes && (
                         <p className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">

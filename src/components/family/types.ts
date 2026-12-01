@@ -20,6 +20,8 @@ export type HealthReading = {
   value: number;
   secondaryValue?: number;
   unit: string;
+  /** Reading context where the measurement needs one (glucose, pulse). */
+  context?: string;
   recordedAt: number;
   notes?: string;
 };

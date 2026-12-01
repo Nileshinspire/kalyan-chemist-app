@@ -90,6 +90,7 @@ import FamilyMembers from "./pages/family/FamilyMembers.tsx";
 import FamilyRecords from "./pages/family/FamilyRecords.tsx";
 import FamilyReports from "./pages/family/FamilyReports.tsx";
 import FamilyMemberSection from "./pages/family/FamilyMemberSection.tsx";
+import FamilyAnalytics from "./pages/family/FamilyAnalytics.tsx";
 import { FamilyHealthLayout } from "./components/family/FamilyScreens";
 import Membership from "./pages/Membership.tsx";
 import BrandsPage from "./pages/Brands.tsx";
@@ -521,6 +522,14 @@ function AnimatedRoutes() {
             element={
               <Suspense fallback={<RouteLoading />}>
                 <FamilyMemberHealth />
+              </Suspense>
+            }
+          />
+          <Route
+            path=":memberId/analytics"
+            element={
+              <Suspense fallback={<RouteLoading />}>
+                <FamilyAnalytics />
               </Suspense>
             }
           />
