@@ -69,7 +69,7 @@ export default function FamilyReports() {
         title={t("reports")}
         subtitle="Lab reports uploaded for your family. Files stay private to your account."
         icon={FileText}
-        art
+        compact
         back={back}
         backLabel={t("back")}
         chips={
@@ -110,14 +110,7 @@ export default function FamilyReports() {
               icon={FileText}
               title="No reports uploaded yet"
               body="Upload lab reports or scanned prescriptions from a member's profile so they stay with the right person."
-              action={
-                <Button
-                  className="h-10 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow"
-                  onClick={() => navigate(familyPaths.members)}
-                >
-                  {t("familyMembers")}
-                </Button>
-              }
+              
             />
           ) : (
             <div className="space-y-3">

@@ -50,7 +50,7 @@ export default function FamilyMembers() {
         title={t("familyMembers")}
         subtitle="Every profile in your family, each with its own private records, reports and prescriptions."
         icon={Users}
-        art
+        compact
         back={back}
         backLabel={t("back")}
         chips={
@@ -91,7 +91,6 @@ export default function FamilyMembers() {
               icon={Users}
               title={t("noMembers")}
               body="Add your first family member to start keeping health records together."
-              action={<AddMemberButton onClick={openCreate} />}
             />
           </div>
         ) : (

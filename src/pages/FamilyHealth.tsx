@@ -5,13 +5,10 @@ import {
   Activity,
   CalendarDays,
   ChevronRight,
-  FileText,
   HeartHandshake,
   Loader2,
   Pill,
-  Plus,
   ShieldCheck,
-  TrendingUp,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -137,7 +134,7 @@ export default function FamilyHealth() {
         title="Your Family's Health, All in One Place"
         subtitle={t("familyHealthSubtitle")}
         icon={HeartHandshake}
-        art
+        image="/family/hero-family-health.jpg"
         chips={
           <>
             {memberList.length > 0 && (
@@ -170,7 +167,7 @@ export default function FamilyHealth() {
               <HeartHandshake className="size-4" />
               Manage Family Health
             </Button>
-            <AddMemberButton onClick={openCreate} className="w-full sm:w-auto" />
+            <AddMemberButton onClick={openCreate} variant="outline" className="w-full sm:w-auto" />
           </>
         }
       />
@@ -218,15 +215,26 @@ export default function FamilyHealth() {
               Latest saved measurements and how they compare with the previous reading.
             </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-10 gap-2 rounded-xl border-border/60 bg-background/70 text-xs font-semibold sm:w-auto"
-            onClick={() => navigate(familyPaths.analytics(String(selfMemberId ?? "")))}
-          >
-            Health Analytics
-            <ChevronRight className="size-3.5" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-10 gap-1 rounded-xl px-2.5 text-xs font-semibold text-primary hover:bg-primary/10"
+              onClick={() => navigate(familyPaths.reports)}
+            >
+              {t("reports")}
+              <ChevronRight className="size-3.5" />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-10 gap-2 rounded-xl border-border/60 bg-background/70 text-xs font-semibold sm:w-auto"
+              onClick={() => navigate(familyPaths.analytics(String(selfMemberId ?? "")))}
+            >
+              Health Analytics
+              <ChevronRight className="size-3.5" />
+            </Button>
+          </div>
         </div>
 
         {selfReadings.length === 0 ? (
@@ -287,75 +295,6 @@ export default function FamilyHealth() {
         )}
       </section>
 
-      <section className="mt-5 rounded-3xl border border-border/60 bg-card p-3.5 shadow-[0_1px_2px_oklch(0_0_0/0.04),0_8px_24px_-12px_oklch(0.42_0.09_170/0.08)] sm:p-4">
-        <h2 className="text-[15px] font-semibold tracking-tight text-foreground">Quick Actions</h2>
-        <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
-          Jump straight into the tools you use most.
-        </p>
-        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-          <button
-            type="button"
-            onClick={() => navigate(familyPaths.member(String(selfMemberId ?? "")))}
-            className="group flex min-h-16 flex-col items-start gap-2 rounded-2xl border border-border/60 bg-gradient-to-br from-primary/[0.08] to-card p-3.5 text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_16px_32px_-16px_oklch(0.42_0.09_170/0.22)]"
-          >
-            <span className="flex size-9 items-center justify-center rounded-xl bg-primary/[0.09] text-primary ring-1 ring-inset ring-primary/12">
-              <Plus className="size-4" />
-            </span>
-            <span className="text-[11.5px] font-semibold leading-tight text-foreground">Add Measurement</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(familyPaths.healthRecords)}
-            className="group flex min-h-16 flex-col items-start gap-2 rounded-2xl border border-border/60 bg-gradient-to-br from-primary/[0.08] to-card p-3.5 text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_16px_32px_-16px_oklch(0.42_0.09_170/0.22)]"
-          >
-            <span className="flex size-9 items-center justify-center rounded-xl bg-primary/[0.09] text-primary ring-1 ring-inset ring-primary/12">
-              <Activity className="size-4" />
-            </span>
-            <span className="text-[11.5px] font-semibold leading-tight text-foreground">View Health Records</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(familyPaths.reports)}
-            className="group flex min-h-16 flex-col items-start gap-2 rounded-2xl border border-border/60 bg-gradient-to-br from-primary/[0.08] to-card p-3.5 text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_16px_32px_-16px_oklch(0.42_0.09_170/0.22)]"
-          >
-            <span className="flex size-9 items-center justify-center rounded-xl bg-primary/[0.09] text-primary ring-1 ring-inset ring-primary/12">
-              <FileText className="size-4" />
-            </span>
-            <span className="text-[11.5px] font-semibold leading-tight text-foreground">View Reports</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/account/pill-reminders")}
-            className="group flex min-h-16 flex-col items-start gap-2 rounded-2xl border border-border/60 bg-gradient-to-br from-primary/[0.08] to-card p-3.5 text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_16px_32px_-16px_oklch(0.42_0.09_170/0.22)]"
-          >
-            <span className="flex size-9 items-center justify-center rounded-xl bg-primary/[0.09] text-primary ring-1 ring-inset ring-primary/12">
-              <Pill className="size-4" />
-            </span>
-            <span className="text-[11.5px] font-semibold leading-tight text-foreground">Manage Medications</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/account/my-appointments")}
-            className="group flex min-h-16 flex-col items-start gap-2 rounded-2xl border border-border/60 bg-gradient-to-br from-primary/[0.08] to-card p-3.5 text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_16px_32px_-16px_oklch(0.42_0.09_170/0.22)]"
-          >
-            <span className="flex size-9 items-center justify-center rounded-xl bg-primary/[0.09] text-primary ring-1 ring-inset ring-primary/12">
-              <CalendarDays className="size-4" />
-            </span>
-            <span className="text-[11.5px] font-semibold leading-tight text-foreground">View Appointments</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(familyPaths.analytics(String(selfMemberId ?? "")))}
-            className="group flex min-h-16 flex-col items-start gap-2 rounded-2xl border border-border/60 bg-gradient-to-br from-primary/[0.08] to-card p-3.5 text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_16px_32px_-16px_oklch(0.42_0.09_170/0.22)]"
-          >
-            <span className="flex size-9 items-center justify-center rounded-xl bg-primary/[0.09] text-primary ring-1 ring-inset ring-primary/12">
-              <TrendingUp className="size-4" />
-            </span>
-            <span className="text-[11.5px] font-semibold leading-tight text-foreground">Health Analytics</span>
-          </button>
-        </div>
-      </section>
-
       <div className="mt-5 mb-3 flex items-center justify-between gap-3 px-0.5">
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
@@ -380,7 +319,6 @@ export default function FamilyHealth() {
             icon={Users}
             title={t("noMembers")}
             body="Add your family once and keep every health record, report and prescription in one private place."
-            action={<AddMemberButton onClick={openCreate} />}
           />
         </div>
       ) : (
