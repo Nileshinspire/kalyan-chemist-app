@@ -81,7 +81,7 @@ export default function FamilyRecords() {
         title={t("healthRecords")}
         subtitle="Every saved reading across your family, newest first. Open a member to add or edit a reading."
         icon={Activity}
-        art
+        compact
         back={back}
         backLabel={t("back")}
         chips={
@@ -122,14 +122,7 @@ export default function FamilyRecords() {
               icon={Activity}
               title="No health records yet"
               body="Add height, weight, blood pressure or another configured measurement from a member's profile."
-              action={
-                <Button
-                  className="h-10 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow"
-                  onClick={() => navigate(familyPaths.members)}
-                >
-                  {t("familyMembers")}
-                </Button>
-              }
+              
             />
           ) : (
             <div className="space-y-3">

@@ -141,6 +141,8 @@ export function FamilyHero({
   chips,
   actions,
   art = false,
+  compact = false,
+  image,
 }: {
   eyebrow?: string;
   title: string;
@@ -152,10 +154,18 @@ export function FamilyHero({
   chips?: ReactNode;
   actions?: ReactNode;
   art?: boolean;
+  /** Tight banner used by inner screens so only the dashboard keeps a tall hero. */
+  compact?: boolean;
+  /** Optional accent illustration rendered beside the copy. */
+  image?: string;
 }) {
   const id = useId().replace(/:/g, "");
   return (
-    <section className="relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/[0.18] via-primary/[0.07] to-card px-4 py-6 shadow-[0_24px_60px_-30px_oklch(0.42_0.09_170/0.38)] ring-1 ring-primary/5 sm:px-6 sm:py-7">
+    <section
+      className={`relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/[0.16] via-primary/[0.06] to-card shadow-[0_24px_60px_-30px_oklch(0.42_0.09_170/0.38)] ring-1 ring-primary/5 ${
+        compact ? "px-3 py-3 sm:px-5 sm:py-4" : "px-4 py-4 sm:px-6 sm:py-5"
+      }`}
+    >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div className="absolute -right-20 -top-28 size-84 rounded-full bg-primary/[0.20] blur-3xl" />
         <div className="absolute -bottom-32 left-1/3 size-72 rounded-full bg-emerald-300/[0.12] blur-3xl" />
@@ -171,8 +181,13 @@ export function FamilyHero({
         </svg>
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/35 to-transparent" />
       </div>
-      <div className="relative flex flex-col gap-5 p-4 sm:p-6 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
-        <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-4">
+      <div
+        className={`relative flex flex-col md:flex-row md:items-center md:justify-between md:gap-6 lg:gap-8 ${
+          compact ? "gap-3 p-3 sm:p-4" : "gap-4 p-3.5 sm:p-5"
+        }`}
+      >
+        <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+          <div className="flex shrink-0 items-start gap-3">
           {back ? (
             <Button
               variant="outline"
@@ -200,13 +215,18 @@ export function FamilyHero({
             )
           )}
           {leading}
+          </div>
           <div className="min-w-0">
             {eyebrow && (
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary/80">
                 {eyebrow}
               </p>
             )}
-            <h1 className="mt-1 break-words text-[22px] font-semibold leading-tight tracking-tight text-foreground sm:text-[27px]">
+            <h1
+              className={`mt-1 break-words font-semibold leading-tight tracking-tight text-foreground ${
+                compact ? "text-[19px] sm:text-[22px]" : "text-[23px] sm:text-[28px]"
+              }`}
+            >
               {title}
             </h1>
             {subtitle && (
@@ -224,8 +244,26 @@ export function FamilyHero({
             )}
           </div>
         </div>
-        {art && (
-          <HealthPulseArt className="h-24 w-52 shrink-0 text-primary sm:h-[132px] sm:w-[268px]" />
+        {art && !image && (
+          <HealthPulseArt
+            className={`hidden shrink-0 text-primary sm:block ${
+              compact ? "h-20 w-40" : "h-24 w-48 lg:h-[124px] lg:w-[240px]"
+            }`}
+          />
+        )}
+        {image && (
+          <div className="relative w-full shrink-0 self-start overflow-hidden rounded-2xl border border-primary/10 shadow-[0_10px_28px_-18px_oklch(0.42_0.09_170/0.45)] sm:ml-auto sm:w-60 lg:w-[280px]">
+            <img
+              src={image}
+              alt=""
+              aria-hidden="true"
+              className="h-24 w-full object-cover object-[70%_50%] sm:h-[116px]"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-primary/[0.22] via-transparent to-transparent"
+            />
+          </div>
         )}
       </div>
     </section>
@@ -491,16 +529,7 @@ export function MemberCard({
             </span>
             <ChevronRight className="size-3.5 shrink-0" />
           </Button>
-          <div className="grid grid-cols-3 gap-1 border-t border-border/50 pt-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 min-w-0 rounded-lg px-1 text-[10px] text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-              onClick={onOpen}
-            >
-              <User className="size-3.5 shrink-0" />
-              <span className="truncate">{t("profile")}</span>
-            </Button>
+          <div className="grid grid-cols-2 gap-1 border-t border-border/50 pt-2">
             <Button
               variant="ghost"
               size="sm"
@@ -531,18 +560,21 @@ export function AddMemberButton({
   onClick,
   className = "",
   label,
+  variant = "primary",
 }: {
   onClick: () => void;
   className?: string;
   label?: string;
+  /** "outline" keeps a screen from showing two competing primary buttons. */
+  variant?: "primary" | "outline";
 }) {
   const { t } = useLanguage();
+  const styles =
+    variant === "outline"
+      ? "h-10 gap-2 rounded-xl border border-border/60 bg-background/70 px-4 text-xs font-semibold text-foreground hover:border-primary/40 hover:bg-background transition-all"
+      : "h-10 gap-2 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow hover:brightness-105 hover:-translate-y-0.5 transition-all";
   return (
-    <Button
-      size="sm"
-      className={`h-10 gap-2 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow hover:brightness-105 hover:-translate-y-0.5 transition-all ${className}`}
-      onClick={onClick}
-    >
+    <Button size="sm" className={`${styles} ${className}`} onClick={onClick}>
       <Plus className="size-4" />
       {label ?? t("addFamilyMember")}
     </Button>

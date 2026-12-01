@@ -49,7 +49,6 @@ import {
 import {
   MemberFormDialog,
   ReadingDialog,
-  ReportDialog,
 } from "@/components/family/FamilyDialogs";
 import { TrendChart } from "@/components/family/FamilyCharts";
 import { readingContextLabel } from "@/components/family/analytics";
@@ -151,7 +150,6 @@ export default function FamilyMemberHealth() {
   const [editingReading, setEditingReading] = useState<HealthReading | null>(null);
   const [deleteReading, setDeleteReading] = useState<HealthReading | null>(null);
   const [deletingReading, setDeletingReading] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
 
   const tiles = useMemo(
     () => [
@@ -264,7 +262,7 @@ export default function FamilyMemberHealth() {
         eyebrow={t("familyHealth")}
         title={member.name}
         subtitle={`Private health profile for ${t(member.relationship)} · only your account can see it.`}
-        art
+        compact
         back={back}
         backLabel={t("back")}
         leading={
@@ -301,26 +299,9 @@ export default function FamilyMemberHealth() {
         }
         actions={
           <>
-            {config?.enabled !== false && (
-              <Button
-                size="sm"
-                className="h-10 w-full gap-2 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow hover:brightness-105 sm:w-auto"
-                onClick={openAddReading}
-                disabled={activeTypes.length === 0}
-                title={
-                  activeTypes.length === 0
-                    ? "No active measurement types are configured"
-                    : undefined
-                }
-              >
-                <Plus className="size-4" />
-                {t("addReading")}
-              </Button>
-            )}
             <Button
-              variant="outline"
               size="sm"
-              className="h-10 w-full gap-2 rounded-xl border-border/60 bg-background/70 text-xs font-semibold sm:w-auto"
+              className="h-10 w-fit min-w-36 gap-2 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow hover:brightness-105"
               onClick={() => navigate(familyPaths.analytics(member._id))}
             >
               <TrendingUp className="size-4" />
@@ -329,7 +310,7 @@ export default function FamilyMemberHealth() {
             <Button
               variant="outline"
               size="sm"
-              className="h-10 w-full gap-2 rounded-xl border-border/60 bg-background/70 text-xs font-semibold sm:w-auto"
+              className="h-10 w-fit min-w-36 gap-2 rounded-xl border-border/60 bg-background/70 text-xs font-semibold"
               onClick={() => setProfileOpen(true)}
             >
               <Pencil className="size-4" />
@@ -406,17 +387,9 @@ export default function FamilyMemberHealth() {
                   <div className="flex flex-col items-center rounded-xl border border-dashed border-border/70 px-4 py-8 text-center">
                     <Activity className="size-7 text-muted-foreground/70" />
                     <p className="mt-2 text-sm text-muted-foreground">{t("noReadings")}</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="mt-3 rounded-xl"
-                      onClick={openAddReading}
-                      disabled={activeTypes.length === 0}
-                    >
-                      {activeTypes.length === 0
-                        ? "No active measurement types"
-                        : t("addFirstReading")}
-                    </Button>
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                      Use Add reading to record the first measurement.
+                    </p>
                   </div>
                 ) : (
                   <>
@@ -489,17 +462,7 @@ export default function FamilyMemberHealth() {
                         <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                           {t("readingHistory")}
                         </p>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 gap-1 rounded-lg px-2 text-[10px] text-primary hover:bg-primary/10"
-                          onClick={() =>
-                            navigate(familyPaths.section(member._id, "records"))
-                          }
-                        >
-                          {t("healthRecords")}
-                          <ChevronRight className="size-3" />
-                        </Button>
+                        
                       </div>
                       <div className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border/60">
                         {typeReadings.slice(0, 6).map((reading) => (
@@ -559,17 +522,6 @@ export default function FamilyMemberHealth() {
             icon={FileText}
             title={t("reports")}
             subtitle={t("reportPrivacy")}
-            action={
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 w-full gap-1.5 rounded-xl border-border/60 text-[11px] sm:w-auto"
-                onClick={() => setReportOpen(true)}
-              >
-                <Upload className="size-3.5" />
-                {t("uploadReport")}
-              </Button>
-            }
           >
             {memberReports.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border/70 px-4 py-6 text-center text-sm leading-relaxed text-muted-foreground">
@@ -631,17 +583,6 @@ export default function FamilyMemberHealth() {
           <FamilySectionCard
             icon={Pill}
             title={t("prescriptions")}
-            action={
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1 rounded-lg px-2 text-[10.5px]"
-                onClick={() => navigate(`/upload-prescription?memberId=${member._id}`)}
-              >
-                <Upload className="size-3" />
-                {t("uploadPrescription")}
-              </Button>
-            }
           >
             {memberPrescriptions.length === 0 ? (
               <p className="text-xs leading-relaxed text-muted-foreground">
@@ -680,17 +621,6 @@ export default function FamilyMemberHealth() {
           <FamilySectionCard
             icon={ShoppingBag}
             title={t("orders")}
-            action={
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1 rounded-lg px-2 text-[10.5px]"
-                onClick={() => navigate("/products")}
-              >
-                <ShoppingBag className="size-3" />
-                {t("shop")}
-              </Button>
-            }
           >
             {memberOrders.length === 0 ? (
               <p className="text-xs leading-relaxed text-muted-foreground">
@@ -818,13 +748,6 @@ export default function FamilyMemberHealth() {
         editing={editingReading}
         defaultTypeKey={activeType}
         onSaved={(key) => setSelectedType(key)}
-      />
-
-      <ReportDialog
-        open={reportOpen}
-        onOpenChange={setReportOpen}
-        memberId={member._id}
-        memberName={member.name}
       />
 
       <MemberFormDialog

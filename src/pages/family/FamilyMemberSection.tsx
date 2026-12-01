@@ -143,6 +143,8 @@ export default function FamilyMemberSection() {
   const [deleteReading, setDeleteReading] = useState<HealthReading | null>(null);
   const [deletingReading, setDeletingReading] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [compareBaseId, setCompareBaseId] = useState("");
+  const [compareLatestId, setCompareLatestId] = useState("");
 
   async function handleDeleteReading() {
     if (!deleteReading) return;
@@ -210,6 +212,11 @@ export default function FamilyMemberSection() {
           ? memberPrescriptions.length
           : memberOrders.length;
   const trackedTypes = new Set(allReadings.map((reading) => reading.typeKey)).size;
+  const reportsByDate = [...memberReports].sort((a, b) => b.recordedAt - a.recordedAt);
+  const compareBaseReport =
+    reportsByDate.find((report) => report._id === compareBaseId) ?? reportsByDate[1] ?? null;
+  const compareLatestReport =
+    reportsByDate.find((report) => report._id === compareLatestId) ?? reportsByDate[0] ?? null;
 
   return (
     <FamilyPage>
@@ -218,7 +225,7 @@ export default function FamilyMemberSection() {
         title={t(meta.titleKey)}
         subtitle={meta.subtitle}
         icon={meta.icon}
-        art
+        compact
         back={back}
         backLabel={t("back")}
         chips={
@@ -300,18 +307,7 @@ export default function FamilyMemberSection() {
                 icon={Activity}
                 title="No health records yet"
                 body={`Add a reading to start a measurement history for ${member.name}.`}
-                action={
-                  <Button
-                    className="h-10 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow"
-                    onClick={() => {
-                      setEditingReading(null);
-                      setReadingOpen(true);
-                    }}
-                    disabled={config?.enabled === false || activeTypes.length === 0}
-                  >
-                    <Plus className="size-4" /> {t("addReading")}
-                  </Button>
-                }
+                
               />
             ) : (
               <div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60">
@@ -371,14 +367,7 @@ export default function FamilyMemberSection() {
                 icon={FileText}
                 title={`No reports for ${member.name}`}
                 body="Upload a lab report or scanned prescription to keep it with this member."
-                action={
-                  <Button
-                    className="h-10 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow"
-                    onClick={() => setReportOpen(true)}
-                  >
-                    <Upload className="size-4" /> {t("uploadReport")}
-                  </Button>
-                }
+                
               />
             ) : (
               <div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60">
@@ -426,14 +415,7 @@ export default function FamilyMemberSection() {
                 icon={Pill}
                 title={`No prescriptions for ${member.name}`}
                 body="Prescriptions uploaded for this member will appear here with their review status."
-                action={
-                  <Button
-                    className="h-10 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow"
-                    onClick={() => navigate(`/upload-prescription?memberId=${member._id}`)}
-                  >
-                    <Upload className="size-4" /> {t("uploadPrescription")}
-                  </Button>
-                }
+                
               />
             ) : (
               <div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60">
@@ -474,14 +456,7 @@ export default function FamilyMemberSection() {
                 icon={Package}
                 title={`No orders for ${member.name}`}
                 body="Choose this member at checkout to link an order to their profile."
-                action={
-                  <Button
-                    className="h-10 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow"
-                    onClick={() => navigate("/products")}
-                  >
-                    <ShoppingBag className="size-4" /> {t("shop")}
-                  </Button>
-                }
+                
               />
             ) : (
               <div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60">
@@ -511,6 +486,101 @@ export default function FamilyMemberSection() {
             ))}
         </FamilySectionCard>
       </div>
+
+
+      {activeSection === "reports" && memberReports.length >= 2 && (
+        <div className="mt-4 sm:mt-5">
+          <FamilySectionCard
+            icon={FileText}
+            title="Compare reports"
+            subtitle="Choose two saved reports to review them side by side."
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block min-w-0">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Earlier report
+                </span>
+                <select
+                  value={compareBaseId || reportsByDate[1]._id}
+                  onChange={(event) => setCompareBaseId(event.target.value)}
+                  className="mt-1 h-10 w-full rounded-xl border border-border/60 bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                >
+                  {reportsByDate.map((report) => (
+                    <option key={report._id} value={report._id}>
+                      {report.title} · {formatFamilyDate(report.recordedAt)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block min-w-0">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Later report
+                </span>
+                <select
+                  value={compareLatestId || reportsByDate[0]._id}
+                  onChange={(event) => setCompareLatestId(event.target.value)}
+                  className="mt-1 h-10 w-full rounded-xl border border-border/60 bg-background px-2.5 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                >
+                  {reportsByDate.map((report) => (
+                    <option key={report._id} value={report._id}>
+                      {report.title} · {formatFamilyDate(report.recordedAt)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+              {[compareBaseReport, compareLatestReport].map((report, index) =>
+                report ? (
+                  <div
+                    key={`${report._id}-${index}`}
+                    className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-muted/25 p-3"
+                  >
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                      {index === 0 ? "Earlier" : "Later"}
+                    </p>
+                    <p className="mt-1 truncate text-sm font-semibold text-foreground">
+                      {report.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {formatFamilyDate(report.recordedAt)} · {report.fileName}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {fileSizeLabel(report.fileSize)}
+                    </p>
+                    {report.url ? (
+                      <Button
+                        asChild
+                        variant="outline"
+                        size="sm"
+                        className="mt-2 h-8 w-fit rounded-lg text-[10.5px]"
+                      >
+                        <a href={report.url} target="_blank" rel="noreferrer">
+                          {t("viewReport")}
+                        </a>
+                      </Button>
+                    ) : (
+                      <p className="mt-2 text-[10px] text-muted-foreground">
+                        The original file is not available for preview.
+                      </p>
+                    )}
+                  </div>
+                ) : null,
+              )}
+            </div>
+
+            <div className="mt-3 flex items-start gap-2 rounded-xl bg-muted/40 p-3">
+              <FileText className="mt-0.5 size-3.5 shrink-0 text-primary" />
+              <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+                Test values are not extracted from uploaded documents, so nothing is compared
+                automatically. Open both originals above and compare the printed values against
+                each report&apos;s own reference ranges.
+              </p>
+            </div>
+          </FamilySectionCard>
+        </div>
+      )}
 
       <div className="mt-4">
         <FamilyPrivacyNote>{t("privacyNotice")}</FamilyPrivacyNote>
