@@ -19,6 +19,7 @@ import {
   Minus,
   Plus,
   ShieldCheck,
+  TrendingUp,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -29,7 +30,7 @@ import {
   FamilyPrivacyNote,
   FamilySectionCard,
 } from "@/components/family/FamilyUI";
-import { MeasurementChart } from "@/components/family/FamilyCharts";
+import { MeasurementChart, TrendChart } from "@/components/family/FamilyCharts";
 import {
   DATE_FILTERS,
   buildSeries,
@@ -239,6 +240,11 @@ export default function FamilyAnalytics() {
   const windowStats = summarizeWindow(scoped, range.from, range.to);
   const chartWindow = windowReadings;
   const chartSeries = activeType ? buildSeries(chartWindow, activeType) : [];
+
+  const windowSorted = useMemo(
+    () => [...windowReadings].sort((a, b) => a.recordedAt - b.recordedAt),
+    [windowReadings],
+  );
 
   const insights = useMemo(() => {
     const lines: string[] = [];
@@ -696,6 +702,55 @@ export default function FamilyAnalytics() {
                       </p>
                     ))}
                 </div>
+              </FamilySectionCard>
+
+              <FamilySectionCard
+                icon={TrendingUp}
+                title="My Health Progress"
+                subtitle={`Trend and progress summary for ${
+                  activeType?.label ?? "this measurement"
+                }${contextText ? ` · ${contextText}` : ""} over the selected period.`}
+                action={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 w-full gap-1.5 rounded-xl border-border/60 text-[11px] sm:w-auto"
+                    onClick={() => navigate(familyPaths.section(member._id, "records"))}
+                  >
+                    Measurement history
+                  </Button>
+                }
+              >
+                {windowReadings.length >= 2 ? (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
+                      <StatCard
+                        label="First reading in range"
+                        value={`${windowSorted[0].value} ${activeType?.unit ?? ""}`}
+                        note={formatFamilyDate(windowSorted[0].recordedAt)}
+                      />
+                      <StatCard
+                        label="Latest reading in range"
+                        value={`${windowSorted[windowSorted.length - 1].value} ${
+                          activeType?.unit ?? ""
+                        }`}
+                        note={formatFamilyDate(windowSorted[windowSorted.length - 1].recordedAt)}
+                      />
+                      <StatCard
+                        label="Change in range"
+                        value={formatDeltaValue(
+                          windowSorted[windowSorted.length - 1].value - windowSorted[0].value,
+                        )}
+                      />
+                    </div>
+                    <TrendChart readings={windowReadings} />
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-dashed border-border/70 px-3 py-3 text-[11px] leading-relaxed text-muted-foreground">
+                    Save at least two compatible readings in the selected period to unlock the
+                    progress trend. The first and latest saved values will be compared here.
+                  </p>
+                )}
               </FamilySectionCard>
 
               <FamilySectionCard
