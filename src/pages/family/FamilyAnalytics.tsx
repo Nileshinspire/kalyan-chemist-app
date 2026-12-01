@@ -393,7 +393,7 @@ export default function FamilyAnalytics() {
         </div>
       ) : (
         <>
-          <div className="mt-4 rounded-2xl border border-border/60 bg-card p-3 shadow-xs sm:mt-5 sm:p-4">
+          <div className="mt-4 rounded-2xl border border-border/60 bg-card p-3 shadow-[0_1px_2px_oklch(0_0_0/0.04),0_8px_24px_-12px_oklch(0.42_0.09_170/0.08)] sm:mt-5 sm:p-4">
             <div className="-mx-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <div className="flex w-max min-w-full gap-1 rounded-xl bg-muted/60 p-1">
                 {typesWithData.map((type) => {

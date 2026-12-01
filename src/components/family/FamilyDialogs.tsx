@@ -393,7 +393,7 @@ function SavedReadingPanel({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-primary/20 bg-primary/[0.06] p-3">
+      <div className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.10] via-primary/[0.05] to-transparent p-4 shadow-[0_1px_2px_oklch(0_0_0/0.03)]">
         <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary/80">
           <CheckCircle2 className="size-3.5" /> Latest reading
         </p>
@@ -405,7 +405,7 @@ function SavedReadingPanel({
       </div>
 
       {previous ? (
-        <div className="rounded-xl border border-border/60 bg-muted/35 p-3">
+        <div className="rounded-2xl border border-border/60 bg-muted/30 p-4">
           <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
             Previous reading
           </p>

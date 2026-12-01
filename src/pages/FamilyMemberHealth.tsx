@@ -378,8 +378,8 @@ export default function FamilyMemberHealth() {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="-mx-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  <div className="flex w-max min-w-full gap-1 rounded-xl bg-muted/60 p-1">
+                                  <div className="-mx-1 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <div className="flex w-max min-w-full gap-1 rounded-xl bg-muted/40 p-1 ring-1 ring-inset ring-border/40">
                     {visibleTypes.map((type) => (
                       <button
                         key={type.key}
@@ -421,7 +421,7 @@ export default function FamilyMemberHealth() {
                 ) : (
                   <>
                     <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
-                      <div className="relative overflow-hidden rounded-2xl border border-primary/15 bg-primary/[0.055] p-4">
+                      <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.10] via-primary/[0.05] to-transparent p-4 shadow-[0_1px_2px_oklch(0_0_0/0.04)]">
                         <div className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-lg bg-primary/10">
                           <Activity className="size-4 text-primary" />
                         </div>
@@ -438,7 +438,7 @@ export default function FamilyMemberHealth() {
                             : ""}
                         </p>
                       </div>
-                      <div className="rounded-2xl border border-border/60 bg-muted/35 p-4">
+                      <div className="rounded-2xl border border-border/60 bg-muted/30 p-4 shadow-[0_1px_2px_oklch(0_0_0/0.03)]">
                         <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                           {t("comparison")}
                         </p>
@@ -472,7 +472,7 @@ export default function FamilyMemberHealth() {
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-border/60 p-3 sm:p-4">
+                                          <div className="rounded-2xl border border-border/60 bg-card p-3 shadow-[0_1px_2px_oklch(0_0_0/0.03)] sm:p-4">
                       <div className="mb-2 flex items-center justify-between gap-2">
                         <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                           {t("chart")}
