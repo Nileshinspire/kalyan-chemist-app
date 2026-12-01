@@ -53,6 +53,8 @@ import {
 import { toast } from "sonner";
 import { AnimatePresence } from "framer-motion";
 import { FamilySlidePanel } from "@/components/family/FamilyScreens";
+import { HealthPulseArt } from "@/components/family/FamilyUI";
+import { CheckCircle2, CircleSlash, ChevronRight } from "lucide-react";
 
 type MeasurementType = {
   key: string;
@@ -384,37 +386,89 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
             ? "Active customers"
             : "";
 
+  const viewIcon =
+    view === "members"
+      ? Users
+      : view === "readings"
+        ? Activity
+        : view === "reports"
+          ? FileText
+          : BarChart3;
+
+  const ViewIcon = viewIcon;
+
   return (
     <AdminLayout>
       <div className="space-y-5 sm:space-y-6">
-        <div className="relative overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/[0.09] via-primary/[0.03] to-card p-4 shadow-sm sm:p-6">
-          <div
-            className="pointer-events-none absolute -top-24 -right-12 size-56 rounded-full bg-primary/10 blur-3xl"
-            aria-hidden="true"
-          />
-          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-start gap-3.5">
+        <div className="relative isolate overflow-hidden rounded-[26px] border border-primary/15 bg-gradient-to-br from-primary/[0.12] via-primary/[0.045] to-card shadow-sm">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+            <div className="absolute -right-20 -top-28 size-72 rounded-full bg-primary/[0.12] blur-3xl" />
+            <div className="absolute -bottom-32 left-1/4 size-64 rounded-full bg-primary/[0.07] blur-3xl" />
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/25 to-transparent" />
+          </div>
+          <div className="relative flex flex-col gap-5 p-4 sm:p-6 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+            <div className="flex min-w-0 flex-1 items-start gap-3.5">
               <div className="hidden size-11 shrink-0 items-center justify-center rounded-2xl gradient-primary text-white shadow-glow sm:flex">
                 <HeartHandshake className="size-5" />
               </div>
               <div className="min-w-0">
-                <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-[26px]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary/80">
+                  Admin console
+                </p>
+                <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-tight text-foreground sm:text-[27px]">
                   Family Health
                 </h1>
-                <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
+                <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-muted-foreground sm:text-sm">
                   Feature availability, measurement configuration and privacy-safe usage
                   oversight.
                 </p>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-medium ring-1 ring-inset ${
+                      familyHealthEnabled
+                        ? "bg-primary/[0.08] text-primary ring-primary/15"
+                        : "bg-muted text-muted-foreground ring-border/60"
+                    }`}
+                  >
+                    {familyHealthEnabled ? (
+                      <CheckCircle2 className="size-3" />
+                    ) : (
+                      <CircleSlash className="size-3" />
+                    )}
+                    Family Health {familyHealthEnabled ? "enabled" : "disabled"}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-medium ring-1 ring-inset ${
+                      enabled
+                        ? "bg-primary/[0.08] text-primary ring-primary/15"
+                        : "bg-muted text-muted-foreground ring-border/60"
+                    }`}
+                  >
+                    {enabled ? (
+                      <CheckCircle2 className="size-3" />
+                    ) : (
+                      <CircleSlash className="size-3" />
+                    )}
+                    Tracker {enabled ? "accepting readings" : "paused"}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-background/70 px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground ring-1 ring-inset ring-border/60">
+                    <ShieldCheck className="size-3 text-primary" />
+                    Privacy-safe oversight
+                  </span>
+                </div>
               </div>
             </div>
-            <Button
-              onClick={handleSave}
-              disabled={saving}
-              className="w-full gap-2 rounded-xl gradient-primary text-white shadow-glow hover:brightness-105 sm:w-auto"
-            >
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-              Save settings
-            </Button>
+            <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center lg:flex-col lg:items-end">
+              <HealthPulseArt className="hidden h-[104px] w-[212px] shrink-0 text-primary lg:block" />
+              <Button
+                onClick={handleSave}
+                disabled={saving}
+                className="h-10 w-full gap-2 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow hover:brightness-105 sm:w-auto"
+              >
+                {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                Save settings
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -427,7 +481,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                 key={stat.key}
                 type="button"
                 onClick={() => setView(stat.key)}
-                className="min-w-0 text-left"
+                className="group min-w-0 text-left focus-visible:outline-none"
                 aria-pressed={active}
               >
                 <Card
@@ -447,7 +501,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                     >
                       <Icon className="size-4 sm:size-5" />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="text-xl font-semibold leading-none tracking-tight tabular-nums sm:text-2xl">
                         {stat.value}
                       </p>
@@ -458,6 +512,13 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                         {stat.hint}
                       </p>
                     </div>
+                    <ChevronRight
+                      className={`size-3.5 shrink-0 transition-transform ${
+                        active
+                          ? "text-primary"
+                          : "text-muted-foreground/40 group-hover:translate-x-0.5"
+                      }`}
+                    />
                   </CardContent>
                 </Card>
               </button>
@@ -469,22 +530,40 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
         {view && (
           <FamilySlidePanel key={view}>
           <Card className="overflow-hidden rounded-2xl border-primary/20 shadow-sm">
-            <CardHeader className="pb-3">
+            <CardHeader className="border-b border-border/50 bg-gradient-to-r from-primary/[0.055] via-primary/[0.02] to-transparent pb-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <CardTitle className="text-base tracking-tight">{viewTitle}</CardTitle>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {view === "readings"
-                      ? "Reading activity is shown without values or notes to protect customer health data."
-                      : view === "reports"
-                        ? "Report metadata only. Private report files are never exposed to administrators."
-                        : "Live records from the Family Health database."}
-                  </p>
+                <div className="flex min-w-0 items-start gap-2.5">
+                  {view && (
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/[0.09] text-primary ring-1 ring-inset ring-primary/10">
+                      <ViewIcon className="size-4" />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <CardTitle className="flex flex-wrap items-center gap-2 text-base tracking-tight">
+                      {viewTitle}
+                      <span className="rounded-full bg-primary/[0.08] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-primary ring-1 ring-inset ring-primary/10">
+                        {view === "members"
+                          ? adminMembers?.length ?? 0
+                          : view === "readings"
+                            ? adminReadings?.length ?? 0
+                            : view === "reports"
+                              ? adminReports?.length ?? 0
+                              : adminCustomers?.length ?? 0}
+                      </span>
+                    </CardTitle>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      {view === "readings"
+                        ? "Reading activity is shown without values or notes to protect customer health data."
+                        : view === "reports"
+                          ? "Report metadata only. Private report files are never exposed to administrators."
+                          : "Live records from the Family Health database."}
+                    </p>
+                  </div>
                 </div>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="gap-1.5 rounded-xl border-border/70 text-[11px]"
+                  className="h-9 gap-1.5 rounded-xl border-border/70 text-[11px] transition-transform hover:-translate-x-0.5"
                   onClick={() => setView(null)}
                 >
                   <ArrowLeft className="size-3.5" /> Back
@@ -515,7 +594,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                       </TableHeader>
                       <TableBody>
                         {adminMembers.map((member) => (
-                          <TableRow key={member._id}>
+                          <TableRow key={member._id} className="transition-colors hover:bg-primary/[0.025]">
                             <TableCell>
                               <p className="text-sm font-medium">{member.name}</p>
                               <p className="text-[11px] capitalize text-muted-foreground">
@@ -561,7 +640,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                       </TableHeader>
                       <TableBody>
                         {adminReadings.map((reading) => (
-                          <TableRow key={reading._id}>
+                          <TableRow key={reading._id} className="transition-colors hover:bg-primary/[0.025]">
                             <TableCell className="text-sm">{formatDate(reading.recordedAt)}</TableCell>
                             <TableCell>
                               <p className="text-sm">{reading.memberName}</p>
@@ -605,7 +684,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                       </TableHeader>
                       <TableBody>
                         {adminReports.map((report) => (
-                          <TableRow key={report._id}>
+                          <TableRow key={report._id} className="transition-colors hover:bg-primary/[0.025]">
                             <TableCell>
                               <p className="text-sm font-medium">{report.title}</p>
                               <p className="text-[11px] text-muted-foreground">{report.fileName}</p>
@@ -651,7 +730,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                       </TableHeader>
                       <TableBody>
                         {adminCustomers.map((customer) => (
-                          <TableRow key={customer.ownerId}>
+                          <TableRow key={customer.ownerId} className="transition-colors hover:bg-primary/[0.025]">
                             <TableCell>
                               <p className="text-sm font-medium">{customer.name}</p>
                               <p className="text-[11px] text-muted-foreground">
@@ -787,6 +866,9 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                       <code className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                         {type.key}
                       </code>
+                      <span className="rounded-full bg-primary/[0.06] px-2 py-0.5 text-[10px] font-medium tabular-nums text-primary ring-1 ring-inset ring-primary/10">
+                        {type.min}–{type.max} {type.unit}
+                      </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] text-muted-foreground">

@@ -86,6 +86,11 @@ import CategoriesPage from "./pages/Categories.tsx";
 import MenuPage from "./pages/MenuPage.tsx";
 import FamilyHealth from "./pages/FamilyHealth.tsx";
 import FamilyMemberHealth from "./pages/FamilyMemberHealth.tsx";
+import FamilyMembers from "./pages/family/FamilyMembers.tsx";
+import FamilyRecords from "./pages/family/FamilyRecords.tsx";
+import FamilyReports from "./pages/family/FamilyReports.tsx";
+import FamilyMemberSection from "./pages/family/FamilyMemberSection.tsx";
+import { FamilyHealthLayout } from "./components/family/FamilyScreens";
 import Membership from "./pages/Membership.tsx";
 import BrandsPage from "./pages/Brands.tsx";
 import NotFound from "./pages/NotFound.tsx";
@@ -466,26 +471,68 @@ function AnimatedRoutes() {
             
           }
         />
+        {/* Family Health is one nested route tree so the shared layout can
+            animate the whole screen on every navigation and Back can pop the
+            real history entry instead of pushing a duplicate one. */}
         <Route
           path="/family-health"
           element={
             <RequireAuth>
               <Suspense fallback={<RouteLoading />}>
-                <FamilyHealth />
+                <FamilyHealthLayout />
               </Suspense>
             </RequireAuth>
           }
-        />
-        <Route
-          path="/family-health/:memberId"
-          element={
-            <RequireAuth>
+        >
+          <Route
+            index
+            element={
+              <Suspense fallback={<RouteLoading />}>
+                <FamilyHealth />
+              </Suspense>
+            }
+          />
+          <Route
+            path="members"
+            element={
+              <Suspense fallback={<RouteLoading />}>
+                <FamilyMembers />
+              </Suspense>
+            }
+          />
+          <Route
+            path="health-records"
+            element={
+              <Suspense fallback={<RouteLoading />}>
+                <FamilyRecords />
+              </Suspense>
+            }
+          />
+          <Route
+            path="reports"
+            element={
+              <Suspense fallback={<RouteLoading />}>
+                <FamilyReports />
+              </Suspense>
+            }
+          />
+          <Route
+            path=":memberId"
+            element={
               <Suspense fallback={<RouteLoading />}>
                 <FamilyMemberHealth />
               </Suspense>
-            </RequireAuth>
-          }
-        />
+            }
+          />
+          <Route
+            path=":memberId/:section"
+            element={
+              <Suspense fallback={<RouteLoading />}>
+                <FamilyMemberSection />
+              </Suspense>
+            }
+          />
+        </Route>
         <Route
           path="/membership"
           element={
