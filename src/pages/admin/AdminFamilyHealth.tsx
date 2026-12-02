@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -13,11 +14,15 @@ import { Separator } from "@/components/ui/separator";
 import {
   Activity,
   ArrowLeft,
+  BookOpen,
+  ClipboardList,
   BarChart3,
   CalendarDays,
   FileText,
+  FlaskConical,
   HeartHandshake,
   Loader2,
+  Pill,
   Plus,
   Save,
   ShieldCheck,
@@ -146,7 +151,11 @@ export default function AdminFamilyHealth() {
 }
 
 function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
+  const navigateAdmin = useNavigate();
   const stats = useQuery(api.adminHealthTracker.getUsageStats);
+  const refillInsights = useQuery(api.adminRefills.getAdminInsights);
+  const refillQueue = useQuery(api.adminRefills.listAll);
+  const pendingPrescriptions = useQuery(api.prescriptions.pendingCount);
   const updateSettings = useMutation(api.adminHealthTracker.updateSettings);
   const deleteMeasurementType = useMutation(
     api.adminHealthTracker.deleteMeasurementType,
@@ -400,77 +409,70 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
   return (
     <AdminLayout>
       <div className="space-y-5 sm:space-y-6">
-        <div className="relative isolate overflow-hidden rounded-[26px] border border-primary/15 bg-gradient-to-br from-primary/[0.12] via-primary/[0.045] to-card shadow-sm">
+        <section className="relative isolate overflow-hidden rounded-[26px] bg-gradient-to-br from-[#0b5c46] via-[#0a4c3a] to-[#073a2c] px-4 py-4 text-white shadow-[0_22px_55px_-32px_rgba(4,58,44,0.7)] sm:px-6 sm:py-5">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-            <div className="absolute -right-20 -top-28 size-72 rounded-full bg-primary/[0.12] blur-3xl" />
-            <div className="absolute -bottom-32 left-1/4 size-64 rounded-full bg-primary/[0.07] blur-3xl" />
-            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/25 to-transparent" />
+            <div className="absolute -right-20 -top-24 size-64 rounded-full bg-emerald-300/10 blur-3xl" />
+            <div className="absolute -bottom-28 left-1/4 size-56 rounded-full bg-emerald-200/10 blur-3xl" />
           </div>
-          <div className="relative flex flex-col gap-5 p-4 sm:p-6 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
-            <div className="flex min-w-0 flex-1 items-start gap-3.5">
-              <div className="hidden size-11 shrink-0 items-center justify-center rounded-2xl gradient-primary text-white shadow-glow sm:flex">
+          <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <div className="hidden size-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-white ring-1 ring-inset ring-white/20 sm:flex">
                 <HeartHandshake className="size-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary/80">
-                  Admin console
+                <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-emerald-100/70">
+                  Family Health · Admin
                 </p>
-                <h1 className="mt-1 text-[22px] font-semibold leading-tight tracking-tight text-foreground sm:text-[27px]">
+                <h1 className="mt-0.5 text-[22px] font-semibold leading-tight tracking-tight text-white sm:text-[26px]">
                   Family Health
                 </h1>
-                <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-muted-foreground sm:text-sm">
-                  Feature availability, measurement configuration and privacy-safe usage
-                  oversight.
+                <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-emerald-100/80 sm:text-xs">
+                  Operational overview, measurement configuration and privacy-safe usage
+                  oversight. Customer readings and report files stay private.
                 </p>
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-medium ring-1 ring-inset ${
-                      familyHealthEnabled
-                        ? "bg-primary/[0.08] text-primary ring-primary/15"
-                        : "bg-muted text-muted-foreground ring-border/60"
-                    }`}
-                  >
-                    {familyHealthEnabled ? (
-                      <CheckCircle2 className="size-3" />
-                    ) : (
-                      <CircleSlash className="size-3" />
-                    )}
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-medium text-emerald-50 ring-1 ring-inset ring-white/15">
+                    <Users className="size-3" />
+                    {stats?.totalFamilies ?? 0} families · {stats?.totalMembers ?? 0} members
+                  </span>
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-medium ring-1 ring-inset ${
+                    familyHealthEnabled
+                      ? "bg-emerald-300/15 text-emerald-100 ring-emerald-200/20"
+                      : "bg-white/10 text-emerald-100/70 ring-white/15"
+                  }`}>
+                    {familyHealthEnabled ? <CheckCircle2 className="size-3" /> : <CircleSlash className="size-3" />}
                     Family Health {familyHealthEnabled ? "enabled" : "disabled"}
                   </span>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-medium ring-1 ring-inset ${
-                      enabled
-                        ? "bg-primary/[0.08] text-primary ring-primary/15"
-                        : "bg-muted text-muted-foreground ring-border/60"
-                    }`}
-                  >
-                    {enabled ? (
-                      <CheckCircle2 className="size-3" />
-                    ) : (
-                      <CircleSlash className="size-3" />
-                    )}
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-medium ring-1 ring-inset ${
+                    enabled
+                      ? "bg-emerald-300/15 text-emerald-100 ring-emerald-200/20"
+                      : "bg-white/10 text-emerald-100/70 ring-white/15"
+                  }`}>
+                    {enabled ? <CheckCircle2 className="size-3" /> : <CircleSlash className="size-3" />}
                     Tracker {enabled ? "accepting readings" : "paused"}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-background/70 px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground ring-1 ring-inset ring-border/60">
-                    <ShieldCheck className="size-3 text-primary" />
-                    Privacy-safe oversight
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-medium text-emerald-100 ring-1 ring-inset ring-white/15">
+                    <ShieldCheck className="size-3" />
+                    Aggregate oversight only
                   </span>
                 </div>
               </div>
             </div>
             <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center lg:flex-col lg:items-end">
-              <HealthPulseArt className="hidden h-[104px] w-[212px] shrink-0 text-primary lg:block" />
               <Button
                 onClick={handleSave}
                 disabled={saving}
-                className="h-10 w-full gap-2 rounded-xl gradient-primary px-4 text-xs font-semibold text-white shadow-glow hover:brightness-105 sm:w-auto"
+                className="h-10 w-full gap-2 rounded-xl bg-white px-4 text-xs font-semibold text-[#0a4c3a] shadow-sm hover:bg-emerald-50 sm:w-auto"
               >
                 {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
                 Save settings
               </Button>
+              <span className="text-center text-[9.5px] text-emerald-100/60 lg:text-right">
+                Changes apply to new readings only
+              </span>
             </div>
           </div>
-        </div>
+        </section>
 
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
           {statCards.map((stat) => {
@@ -524,6 +526,221 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
               </button>
             );
           })}
+        </div>
+
+        <div className="grid gap-3 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+          <Card className="rounded-2xl border-border/60 py-0 shadow-sm">
+            <CardHeader className="border-b border-border/50 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <CardTitle className="text-[14px] tracking-tight">Reading activity</CardTitle>
+                  <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                    Readings and reports created in the last 7 days.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-[9.5px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="size-2 rounded-sm bg-primary" /> Readings
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="size-2 rounded-sm bg-emerald-300" /> Reports
+                  </span>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="px-4 py-3">
+              {stats === undefined ? (
+                <div className="flex justify-center py-8">
+                  <Loader2 className="size-5 animate-spin text-primary" />
+                </div>
+              ) : (
+                <>
+                  <div className="flex h-24 items-end gap-1.5 sm:gap-2">
+                    {(stats.last7Days ?? []).map((day: { date: string; label: string; readings: number; reports: number }) => {
+                      const max = Math.max(
+                        1,
+                        ...(stats.last7Days ?? []).map(
+                          (item: { readings: number; reports: number }) => item.readings + item.reports,
+                        ),
+                      );
+                      const total = day.readings + day.reports;
+                      return (
+                        <div key={day.date} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                          <div className="relative flex h-20 w-full max-w-10 items-end justify-center gap-0.5">
+                            <div
+                              className="w-1/2 rounded-t-sm bg-primary transition-all"
+                              style={{ height: `${Math.max(2, (day.readings / max) * 72)}px` }}
+                              title={`${day.readings} readings`}
+                            />
+                            <div
+                              className="w-1/2 rounded-t-sm bg-emerald-300 transition-all"
+                              style={{ height: `${Math.max(2, (day.reports / max) * 72)}px` }}
+                              title={`${day.reports} reports`}
+                            />
+                            {total === 0 && (
+                              <span className="absolute bottom-0 h-[2px] w-full rounded bg-border" />
+                            )}
+                          </div>
+                          <span className="truncate text-[9px] text-muted-foreground">{day.label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setView("readings")}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-muted px-2 text-[10px] font-semibold text-foreground transition-colors hover:bg-muted/80"
+                    >
+                      <Activity className="size-3" />
+                      {stats.totalReadings} readings
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setView("reports")}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-muted px-2 text-[10px] font-semibold text-foreground transition-colors hover:bg-muted/80"
+                    >
+                      <FileText className="size-3" />
+                      {stats.totalReports} reports
+                    </button>
+                    <span className="ml-auto text-[9.5px] text-muted-foreground">
+                      {stats.activeCustomers} active customers
+                    </span>
+                  </div>
+                </>
+              )}
+
+              <div className="mt-3 border-t border-border/50 pt-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11.5px] font-semibold text-foreground">Refill queue</p>
+                  <button
+                    type="button"
+                    onClick={() => navigateAdmin("/admin/refills")}
+                    className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-primary hover:underline"
+                  >
+                    Open queue
+                    <ChevronRight className="size-3" />
+                  </button>
+                </div>
+                {refillQueue === undefined ? (
+                  <div className="flex justify-center py-3">
+                    <Loader2 className="size-4 animate-spin text-primary" />
+                  </div>
+                ) : refillQueue.length === 0 ? (
+                  <p className="mt-1.5 text-[10.5px] text-muted-foreground">
+                    No refill requests have been created yet.
+                  </p>
+                ) : (
+                  <div className="mt-1.5 divide-y divide-border/50 overflow-hidden rounded-xl border border-border/50">
+                    {refillQueue.slice(0, 4).map((request: { _id: string; customer?: { name?: string } | null; medicines: { productName: string }[]; status: string }) => (
+                      <div key={request._id} className="flex min-w-0 items-center gap-2 px-2.5 py-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[11px] font-medium text-foreground">
+                            {request.customer?.name ?? "Customer"}
+                          </p>
+                          <p className="truncate text-[9.5px] text-muted-foreground">
+                            {request.medicines.length} medicine{request.medicines.length === 1 ? "" : "s"} ·{" "}
+                            {request.medicines[0]?.productName ?? "—"}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium capitalize text-muted-foreground">
+                          {request.status.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="space-y-3">
+            <Card className="rounded-2xl border-border/60 py-0 shadow-sm">
+              <CardHeader className="border-b border-border/50 px-4 py-3">
+                <CardTitle className="text-[14px] tracking-tight">Needs action</CardTitle>
+                <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                  Queues that need a pharmacist or admin.
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-2 px-4 py-3">
+                <div className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-2.5">
+                  <ClipboardList className="size-4 shrink-0 text-amber-700" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-semibold leading-none text-foreground">
+                      {pendingPrescriptions ?? 0} prescription{(pendingPrescriptions ?? 0) === 1 ? "" : "s"}
+                    </p>
+                    <p className="mt-1 text-[9.5px] text-muted-foreground">Awaiting review</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => navigateAdmin("/admin/prescriptions")}
+                    className="h-7 shrink-0 rounded-lg bg-[#0a4c3a] px-2 text-[10px] font-semibold text-white hover:bg-[#0b5c46]"
+                  >
+                    Review
+                  </Button>
+                </div>
+                <div className="flex items-center gap-2 rounded-xl border border-border/60 p-2.5">
+                  <Pill className="size-4 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12.5px] font-semibold leading-none text-foreground">
+                      {refillInsights?.activeReminders ?? 0} active
+                    </p>
+                    <p className="mt-1 text-[9.5px] text-muted-foreground">
+                      Refill reminders · {refillInsights?.dueThisWeek ?? 0} due this week ·{" "}
+                      {refillInsights?.overdue ?? 0} overdue
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigateAdmin("/admin/refills")}
+                    className="h-7 shrink-0 rounded-lg px-2 text-[10px] font-semibold"
+                  >
+                    Open
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-2xl border-border/60 py-0 shadow-sm">
+              <CardHeader className="border-b border-border/50 px-4 py-3">
+                <CardTitle className="text-[14px] tracking-tight">Manage</CardTitle>
+              </CardHeader>
+              <CardContent className="divide-y divide-border/50 px-1 py-1">
+                <button
+                  type="button"
+                  onClick={() => navigateAdmin("/admin/lab-tests")}
+                  className="flex w-full items-center gap-2.5 px-2.5 py-2.5 text-left transition-colors hover:bg-muted/50"
+                >
+                  <FlaskConical className="size-4 shrink-0 text-primary" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11.5px] font-semibold text-foreground">Lab packages</span>
+                    <span className="block text-[9.5px] text-muted-foreground">Existing lab test catalogue</span>
+                  </span>
+                  <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    document.getElementById("health-guidance")?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "center",
+                    })
+                  }
+                  className="flex w-full items-center gap-2.5 px-2.5 py-2.5 text-left transition-colors hover:bg-muted/50"
+                >
+                  <BookOpen className="size-4 shrink-0 text-primary" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11.5px] font-semibold text-foreground">Health tips</span>
+                    <span className="block text-[9.5px] text-muted-foreground">
+                      Reading guidance shown to customers
+                    </span>
+                  </span>
+                  <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
+                </button>
+              </CardContent>
+            </Card>
+          </div>
         </div>
 
         <AnimatePresence initial={false} mode="wait">
@@ -968,6 +1185,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
             <Textarea
               rows={6}
               maxLength={4000}
+              id="health-guidance"
               value={educationalContent}
               onChange={(e) => setEducationalContent(e.target.value)}
               placeholder="General guidance about keeping measurements and talking to a doctor."

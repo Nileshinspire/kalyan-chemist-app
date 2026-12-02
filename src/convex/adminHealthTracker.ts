@@ -238,20 +238,45 @@ export const getUsageStats = query({
 
     const byType = new Map<string, number>();
     const activeUsers = new Set<string>();
+    const familyOwners = new Set<string>();
     const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
     let recentReadings = 0;
+    for (const member of members) familyOwners.add(member.ownerId as string);
     for (const reading of readings) {
       byType.set(reading.typeKey, (byType.get(reading.typeKey) ?? 0) + 1);
       activeUsers.add(reading.ownerId as string);
       if (reading.createdAt >= thirtyDaysAgo) recentReadings += 1;
     }
 
+    // Last 7 local days of real tracker activity, oldest first. Admin graphs
+    // only ever show aggregate counts, never values or notes.
+    const dayMs = 24 * 60 * 60 * 1000;
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const last7Days = Array.from({ length: 7 }, (_, index) => {
+      const from = startOfToday.getTime() - (6 - index) * dayMs;
+      const to = from + dayMs;
+      return {
+        date: new Date(from).toISOString().slice(0, 10),
+        label: new Date(from).toLocaleDateString("en-IN", {
+          day: "numeric",
+          month: "short",
+        }),
+        readings: readings.filter((reading) => reading.createdAt >= from && reading.createdAt < to)
+          .length,
+        reports: reports.filter((report) => report.createdAt >= from && report.createdAt < to)
+          .length,
+      };
+    });
+
     return {
+      totalFamilies: familyOwners.size,
       totalMembers: members.length,
       totalReadings: readings.length,
       totalReports: reports.length,
       activeCustomers: activeUsers.size,
       readingsLast30Days: recentReadings,
+      last7Days,
       byType: [...byType.entries()]
         .map(([typeKey, count]) => ({ typeKey, count }))
         .sort((a, b) => b.count - a.count),
