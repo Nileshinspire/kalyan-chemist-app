@@ -5,6 +5,7 @@ import {
   Activity,
   ArrowUpRight,
   Bell,
+  ChevronRight,
   FileText,
   FlaskConical,
   HeartHandshake,
@@ -15,6 +16,14 @@ import {
   Upload,
   Users,
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useLanguage } from "@/context/LanguageContext";
 import { MemberAvatar } from "@/components/family/MemberPhoto";
 import { FamilyPage } from "@/components/family/FamilyUI";
@@ -158,34 +167,41 @@ function MiniTrend({ readings }: { readings: HealthReading[] }) {
   );
 }
 
-/** Small white card used four times under the family header. */
+/**
+ * Small white card used four times under the family header. When `onClick`
+ * is set the whole card opens that destination through a full-card overlay
+ * button, so its own action button (Mark taken, Reorder…) stays a separate,
+ * working control instead of a nested button.
+ */
 function Tile({
   label,
   children,
   onClick,
+  openLabel,
 }: {
   label: string;
   children: React.ReactNode;
   onClick?: () => void;
+  openLabel?: string;
 }) {
-  const className =
-    "flex min-w-0 flex-col rounded-2xl border border-border/70 bg-card p-3 text-left shadow-[0_1px_2px_oklch(0_0_0/0.03)]";
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        className={`${className} transition-colors hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30`}
-      >
-        <p className="truncate text-[10px] font-medium text-muted-foreground">{label}</p>
-        {children}
-      </button>
-    );
-  }
   return (
-    <div className={className}>
+    <div
+      className={`relative flex min-w-0 flex-col rounded-2xl border border-border/70 bg-card p-3 text-left shadow-[0_1px_2px_oklch(0_0_0/0.03)] ${
+        onClick
+          ? "transition-colors hover:border-primary/30 focus-within:border-primary/30"
+          : ""
+      }`}
+    >
       <p className="truncate text-[10px] font-medium text-muted-foreground">{label}</p>
       {children}
+      {onClick && (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={openLabel ?? `Open ${label}`}
+          className="absolute inset-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        />
+      )}
     </div>
   );
 }
@@ -206,8 +222,8 @@ export default function FamilyHealth() {
   const recordDose = useMutation(api.pillReminders.recordDose);
 
   const ensured = useRef(false);
-  const needsRef = useRef<HTMLDivElement | null>(null);
   const [markingDose, setMarkingDose] = useState(false);
+  const [needsOpen, setNeedsOpen] = useState(false);
 
   useEffect(() => {
     if (ensured.current || members === undefined) return;
@@ -399,9 +415,7 @@ export default function FamilyHealth() {
               </div>
               <button
                 type="button"
-                onClick={() =>
-                  needsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-                }
+                onClick={() => setNeedsOpen(true)}
                 className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-black/20 text-white transition-colors hover:bg-black/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                 aria-label={
                   pendingTotal > 0
@@ -464,10 +478,7 @@ export default function FamilyHealth() {
               </div>
             )}
 
-            <div
-              ref={needsRef}
-              className="mt-2.5 flex items-center gap-2.5 rounded-2xl bg-[#0f5a46] p-2.5 ring-1 ring-inset ring-white/10"
-            >
+            <div className="mt-2.5 flex items-center gap-2.5 rounded-2xl bg-[#0f5a46] p-2.5 ring-1 ring-inset ring-white/10">
               <span className="min-w-6 text-center text-[22px] font-medium leading-none text-emerald-200">
                 {pendingTotal > 0 ? pendingTotal : "✓"}
               </span>
@@ -496,7 +507,17 @@ export default function FamilyHealth() {
 
         {/* Four compact cards */}
         <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-          <Tile label={`Next dose${nextDose?.memberName ? ` · ${firstName(nextDose.memberName)}` : ""}`}>
+          <Tile
+            label={`Next dose${nextDose?.memberName ? ` · ${firstName(nextDose.memberName)}` : ""}`}
+            onClick={() =>
+              navigate(
+                nextDose?.memberId
+                  ? `${familyPaths.member(nextDose.memberId)}?tab=medicines`
+                  : "/account/pill-reminders",
+              )
+            }
+            openLabel="Open today's dose schedule"
+          >
             {nextDose ? (
               <>
                 <p className="mt-1 text-[21px] font-semibold leading-none tracking-tight text-foreground">
@@ -507,17 +528,12 @@ export default function FamilyHealth() {
                 </span>
                 <button
                   type="button"
-                  disabled={nextDose.scheduledFor > now + 2 * 60 * 1000 || markingDose}
+                  disabled={markingDose}
                   onClick={handleMarkTaken}
-                  className="mt-auto inline-flex h-7 w-fit items-center justify-center rounded-lg bg-primary px-2.5 pt-0 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+                  title={`Scheduled for ${timeLabel(nextDose.scheduledFor)}`}
+                  className="relative z-10 mt-auto inline-flex h-7 w-fit items-center justify-center rounded-lg bg-primary px-2.5 pt-0 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
                 >
-                  {markingDose ? (
-                    <Loader2 className="size-3 animate-spin" />
-                  ) : nextDose.scheduledFor > now + 2 * 60 * 1000 ? (
-                    "Scheduled"
-                  ) : (
-                    "Mark taken"
-                  )}
+                  {markingDose ? <Loader2 className="size-3 animate-spin" /> : "Mark taken"}
                 </button>
               </>
             ) : (
@@ -531,7 +547,7 @@ export default function FamilyHealth() {
                 <button
                   type="button"
                   onClick={() => navigate("/account/pill-reminders")}
-                  className="mt-auto inline-flex h-7 w-fit items-center rounded-lg bg-primary px-2.5 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                  className="relative z-10 mt-auto inline-flex h-7 w-fit items-center rounded-lg bg-primary px-2.5 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   View schedule
                 </button>
@@ -539,7 +555,7 @@ export default function FamilyHealth() {
             )}
           </Tile>
 
-          <Tile label="Refill">
+          <Tile label="Refill" onClick={() => navigate("/refill")} openLabel="Open the refill centre">
             {nextRefill ? (
               <>
                 <p className="mt-1 text-[21px] font-semibold leading-none tracking-tight text-foreground">
@@ -554,7 +570,7 @@ export default function FamilyHealth() {
                 <button
                   type="button"
                   onClick={() => navigate("/refill")}
-                  className="mt-auto inline-flex h-7 w-fit items-center rounded-lg bg-primary px-2.5 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                  className="relative z-10 mt-auto inline-flex h-7 w-fit items-center rounded-lg bg-primary px-2.5 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   Reorder
                 </button>
@@ -570,7 +586,7 @@ export default function FamilyHealth() {
                 <button
                   type="button"
                   onClick={() => navigate("/refill")}
-                  className="mt-auto inline-flex h-7 w-fit items-center rounded-lg bg-primary px-2.5 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                  className="relative z-10 mt-auto inline-flex h-7 w-fit items-center rounded-lg bg-primary px-2.5 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   Reorder
                 </button>
@@ -591,6 +607,7 @@ export default function FamilyHealth() {
                 ? () => navigate(familyPaths.analytics(latestReading.memberId))
                 : () => navigate(familyPaths.members)
             }
+            openLabel={latestReading ? "Open health analytics" : "Open family members"}
           >
             {latestReading ? (
               <>
@@ -616,7 +633,11 @@ export default function FamilyHealth() {
             )}
           </Tile>
 
-          <Tile label={nextLab ? "Lab test due" : "Lab test"}>
+          <Tile
+            label={nextLab ? "Lab test due" : "Lab test"}
+            onClick={() => navigate(nextLab ? "/account/my-lab-tests" : "/lab-tests")}
+            openLabel={nextLab ? "Open my lab test bookings" : "Browse lab tests"}
+          >
             {nextLab ? (
               <>
                 <p className="mt-1 truncate text-[15px] font-semibold leading-tight text-foreground">
@@ -632,7 +653,7 @@ export default function FamilyHealth() {
                 <button
                   type="button"
                   onClick={() => navigate("/account/my-lab-tests")}
-                  className="mt-auto inline-flex h-7 w-fit items-center rounded-lg bg-primary px-2.5 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                  className="relative z-10 mt-auto inline-flex h-7 w-fit items-center rounded-lg bg-primary px-2.5 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   View booking
                 </button>
@@ -648,7 +669,7 @@ export default function FamilyHealth() {
                 <button
                   type="button"
                   onClick={() => navigate("/lab-tests")}
-                  className="mt-auto inline-flex h-7 w-fit items-center rounded-lg bg-primary px-2.5 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                  className="relative z-10 mt-auto inline-flex h-7 w-fit items-center rounded-lg bg-primary px-2.5 text-[9.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   Book at home
                 </button>
@@ -708,6 +729,60 @@ export default function FamilyHealth() {
             <ArrowUpRight className="size-2.5" />
           </button>
         </div>
+
+        <Dialog open={needsOpen} onOpenChange={setNeedsOpen}>
+          <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Needs you today</DialogTitle>
+              <DialogDescription>
+                {pendingTotal > 0
+                  ? `${pendingTotal} things are waiting across your family health today.`
+                  : "Nothing is waiting for you today."}
+              </DialogDescription>
+            </DialogHeader>
+            {pendingItems.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-border/70 px-3 py-6 text-center text-[11.5px] text-muted-foreground">
+                No doses, refills or lab tests are pending today.
+              </p>
+            ) : (
+              <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60">
+                {pendingItems.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setNeedsOpen(false);
+                      navigate(item.href);
+                    }}
+                    className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-primary/[0.035] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30"
+                  >
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/[0.07] text-primary">
+                      <Bell className="size-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12px] font-semibold text-foreground">
+                        {item.label}
+                      </span>
+                      <span className="block text-[9.5px] text-muted-foreground">
+                        Open to review
+                      </span>
+                    </span>
+                    <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+                  </button>
+                ))}
+              </div>
+            )}
+            <DialogFooter>
+              <button
+                type="button"
+                onClick={() => setNeedsOpen(false)}
+                className="h-9 w-full rounded-lg border border-border/70 px-3 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted sm:w-auto"
+              >
+                Close
+              </button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </FamilyPage>
   );
