@@ -27,6 +27,7 @@ import {
   Activity,
   ArrowLeft,
   CalendarDays,
+  Camera,
   ChevronRight,
   ClipboardList,
   Clock,
@@ -48,7 +49,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLanguage } from "@/context/LanguageContext";
-import { MemberAvatar } from "@/components/family/MemberPhoto";
+import { MemberAvatar, MemberPhotoDialog } from "@/components/family/MemberPhoto";
 import { FamilyPage } from "@/components/family/FamilyUI";
 import { MemberFormDialog, ReadingDialog, ReportDialog } from "@/components/family/FamilyDialogs";
 import { TrendChart } from "@/components/family/FamilyCharts";
@@ -302,6 +303,7 @@ export default function FamilyMemberHealth() {
   const delta = latest && previous ? Number((latest.value - previous.value).toFixed(1)) : null;
 
   const [profileOpen, setProfileOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const [readingOpen, setReadingOpen] = useState(false);
   const [editingReading, setEditingReading] = useState<HealthReading | null>(null);
   const [deleteReading, setDeleteReading] = useState<HealthReading | null>(null);
@@ -473,11 +475,24 @@ export default function FamilyMemberHealth() {
             </div>
 
             <div className="mt-2.5 flex items-center gap-3">
-              <MemberAvatar
-                name={member.name}
-                photoUrl={member.photoUrl}
-                className="size-14 rounded-full bg-white/15 text-base ring-2 ring-white/30 [&_span]:text-white"
-              />
+              <button
+                type="button"
+                onClick={() => setPhotoOpen(true)}
+                aria-label={`Change ${member.name}'s photo`}
+                className="group relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              >
+                <MemberAvatar
+                  name={member.name}
+                  photoUrl={member.photoUrl}
+                  className="size-14 rounded-full bg-white/15 text-base ring-2 ring-white/30 transition-transform group-hover:scale-[1.03] [&_span]:text-white"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full border-2 border-[#0a4c3a] bg-white text-[#0a4c3a] shadow-sm"
+                >
+                  <Camera className="size-2.5" />
+                </span>
+              </button>
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-[19px] font-semibold leading-tight tracking-tight text-white">
                   {member.name}
@@ -678,10 +693,11 @@ export default function FamilyMemberHealth() {
                             {dose.status ?? (due ? "Due now" : "Upcoming")}
                           </p>
                         </div>
-                        {!dose.status && due && (
+                        {!dose.status && (
                           <button
                             type="button"
                             disabled={busyDose === key}
+                            title={`Scheduled for ${timeLabel(dose.scheduledFor)}`}
                             onClick={() => handleMarkTaken(dose.reminder._id, dose.scheduledFor)}
                             className="inline-flex h-6 shrink-0 items-center rounded-md bg-primary/[0.08] px-2 text-[9px] font-semibold text-primary transition-colors hover:bg-primary/[0.14] disabled:opacity-60"
                           >
@@ -1151,18 +1167,17 @@ export default function FamilyMemberHealth() {
                         {!status && (
                           <button
                             type="button"
-                            disabled={!due || busyDose === key}
+                            disabled={busyDose === key}
+                            title={`Scheduled for ${timeLabel(dose.scheduledFor)}`}
                             onClick={() =>
                               handleMarkTaken(dose.reminder._id, dose.scheduledFor)
                             }
-                            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-primary/25 bg-primary/[0.06] px-2 text-[9.5px] font-semibold text-primary transition-colors hover:bg-primary/[0.12] disabled:cursor-not-allowed disabled:border-border/60 disabled:bg-muted disabled:text-muted-foreground"
+                            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-primary/25 bg-primary/[0.06] px-2 text-[9.5px] font-semibold text-primary transition-colors hover:bg-primary/[0.12] disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {busyDose === key ? (
                               <Loader2 className="size-3 animate-spin" />
-                            ) : due ? (
-                              "Mark taken"
                             ) : (
-                              "Upcoming"
+                              "Mark taken"
                             )}
                           </button>
                         )}
@@ -1267,6 +1282,14 @@ export default function FamilyMemberHealth() {
         onOpenChange={setProfileOpen}
         member={member}
         hasSelf={hasSelf}
+      />
+
+      <MemberPhotoDialog
+        open={photoOpen}
+        onOpenChange={setPhotoOpen}
+        memberId={member._id}
+        name={member.name}
+        photoUrl={member.photoUrl}
       />
 
       <ReportDialog

@@ -232,11 +232,13 @@ export const recordDose = mutation({
       throw new Error("Reminder not found");
     }
 
-    // The slot must be one this reminder actually schedules, and a future dose
-    // cannot be marked before it is due.
+    // The slot must be one this reminder actually schedules. A dose can be
+    // marked before its scheduled time (taken early), but only on the local
+    // day it belongs to — doses further ahead stay untouched.
     if (!Number.isFinite(args.scheduledFor)) throw new Error("Invalid dose time");
-    if (args.scheduledFor > Date.now() + 2 * 60 * 1000) {
-      throw new Error("This dose is not due yet.");
+    const todayStart = localDayStartMs(Date.now(), reminder.timezoneOffsetMinutes);
+    if (args.scheduledFor >= todayStart + 24 * 60 * 60 * 1000) {
+      throw new Error("This dose is scheduled for another day.");
     }
     const validSlots = slotsForLocalDay(reminder, args.scheduledFor);
     if (!validSlots.includes(args.scheduledFor)) {
