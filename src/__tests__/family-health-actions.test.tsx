@@ -134,9 +134,11 @@ describe("family health redesign", () => {
     renderAt("/family-health", <FamilyHealth />, "/family-health");
     expect(screen.getByRole("heading", { name: "Asha's Family" })).toBeInTheDocument();
     expect(screen.getByText("Things need you today")).toBeInTheDocument();
-    expect(screen.getAllByText("1 dose due today").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/1 dose/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /Review/ })).toBeInTheDocument();
-    expect(screen.getByText("Quick Care")).toBeInTheDocument();
+    expect(screen.getByText("Quick care")).toBeInTheDocument();
+    expect(screen.getByText("Next dose · Asha")).toBeInTheDocument();
+    expect(screen.getByText("Private to your account. Never visible to admin.")).toBeInTheDocument();
     expect(screen.queryByText("addFamilyMember")).toBeNull();
     expect(screen.queryByText("Quick Actions")).toBeNull();
     expect(screen.queryByText("Add Measurement")).toBeNull();
