@@ -129,7 +129,12 @@ export function FamilyChip({
   );
 }
 
-/** Premium banner shared by the dashboard, list, profile and section screens. */
+/**
+ * Compact screen header shared by the list, records, reports, section,
+ * analytics and admin screens. It intentionally has no oversized banner or
+ * decorative artwork: the dark emerald family card belongs to the dashboard
+ * and the member profile only.
+ */
 export function FamilyHero({
   eyebrow,
   title,
@@ -140,9 +145,7 @@ export function FamilyHero({
   leading,
   chips,
   actions,
-  art = false,
   compact = false,
-  image,
 }: {
   eyebrow?: string;
   title: string;
@@ -153,118 +156,64 @@ export function FamilyHero({
   leading?: ReactNode;
   chips?: ReactNode;
   actions?: ReactNode;
-  art?: boolean;
-  /** Tight banner used by inner screens so only the dashboard keeps a tall hero. */
+  /** Kept for existing callers: only tightens the spacing. */
   compact?: boolean;
-  /** Optional accent illustration rendered beside the copy. */
-  image?: string;
 }) {
-  const id = useId().replace(/:/g, "");
   return (
     <section
-      className={`relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-gradient-to-br from-primary/[0.16] via-primary/[0.06] to-card shadow-[0_24px_60px_-30px_oklch(0.42_0.09_170/0.38)] ring-1 ring-primary/5 ${
-        compact ? "px-3 py-3 sm:px-5 sm:py-4" : "px-4 py-4 sm:px-6 sm:py-5"
+      className={`rounded-2xl border border-border/60 bg-card shadow-xs ${
+        compact ? "px-3 py-2.5 sm:px-3.5 sm:py-3" : "px-3.5 py-3 sm:px-4 sm:py-3.5"
       }`}
     >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute -right-20 -top-28 size-84 rounded-full bg-primary/[0.20] blur-3xl" />
-        <div className="absolute -bottom-32 left-1/3 size-72 rounded-full bg-emerald-300/[0.12] blur-3xl" />
-        <div className="absolute right-1/4 top-1/2 size-40 rounded-full bg-primary/[0.07] blur-2xl" />
-        <div className="absolute -left-16 bottom-0 size-56 rounded-full bg-emerald-200/[0.12] blur-3xl" />
-        <svg aria-hidden="true" className="absolute inset-0 h-full w-full opacity-[0.035]" viewBox="0 0 400 200" preserveAspectRatio="none">
-          <defs>
-            <pattern id={`fh-grid-${id}`} width="24" height="24" patternUnits="userSpaceOnUse">
-              <path d="M 24 0 L 0 0 0 24" fill="none" stroke="currentColor" strokeWidth="0.6" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill={`url(#fh-grid-${id})`} />
-        </svg>
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/35 to-transparent" />
-      </div>
-      <div
-        className={`relative flex flex-col md:flex-row md:items-center md:justify-between md:gap-6 lg:gap-8 ${
-          compact ? "gap-3 p-3 sm:p-4" : "gap-4 p-3.5 sm:p-5"
-        }`}
-      >
-        <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
-          <div className="flex shrink-0 items-start gap-3">
-          {back ? (
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label={backLabel ?? "Back"}
-              onClick={back}
-              className="mt-0.5 size-9 shrink-0 rounded-xl border-border/60 bg-background/70 shadow-xs backdrop-blur transition-transform hover:-translate-x-0.5"
-            >
-              <svg viewBox="0 0 24 24" className="size-4" fill="none" aria-hidden="true">
-                <path
-                  d="M15 6l-6 6 6 6"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </Button>
-          ) : (
-            Icon &&
-            !leading && (
-              <span className="hidden size-11 shrink-0 items-center justify-center rounded-2xl gradient-primary text-white shadow-glow sm:flex">
-                <Icon className="size-5" />
-              </span>
-            )
+      <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
+        {back ? (
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label={backLabel ?? "Back"}
+            onClick={back}
+            className="mt-0.5 size-9 shrink-0 rounded-xl border-border/60 bg-background/70 shadow-xs transition-transform hover:-translate-x-0.5"
+          >
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" aria-hidden="true">
+              <path
+                d="M15 6l-6 6 6 6"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </Button>
+        ) : (
+          Icon &&
+          !leading && (
+            <span className="mt-0.5 hidden size-9 shrink-0 items-center justify-center rounded-xl bg-primary/[0.08] text-primary ring-1 ring-inset ring-primary/10 sm:flex">
+              <Icon className="size-4" />
+            </span>
+          )
+        )}
+        {leading}
+        <div className="min-w-0 flex-1">
+          {eyebrow && (
+            <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-primary/80">
+              {eyebrow}
+            </p>
           )}
-          {leading}
-          </div>
-          <div className="min-w-0">
-            {eyebrow && (
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary/80">
-                {eyebrow}
-              </p>
-            )}
-            <h1
-              className={`mt-1 break-words font-semibold leading-tight tracking-tight text-foreground ${
-                compact ? "text-[19px] sm:text-[22px]" : "text-[23px] sm:text-[28px]"
-              }`}
-            >
-              {title}
-            </h1>
-            {subtitle && (
-              <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-muted-foreground sm:text-sm">
-                {subtitle}
-              </p>
-            )}
-            {chips && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">{chips}</div>
-            )}
-            {actions && (
-              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                {actions}
-              </div>
-            )}
-          </div>
+          <h1 className="mt-0.5 break-words text-[19px] font-semibold leading-tight tracking-tight text-foreground sm:text-[21px]">
+            {title}
+          </h1>
+          {subtitle && (
+            <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-muted-foreground sm:text-xs">
+              {subtitle}
+            </p>
+          )}
+          {chips && <div className="mt-2 flex flex-wrap items-center gap-1.5">{chips}</div>}
+          {actions && (
+            <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              {actions}
+            </div>
+          )}
         </div>
-        {art && !image && (
-          <HealthPulseArt
-            className={`hidden shrink-0 text-primary sm:block ${
-              compact ? "h-20 w-40" : "h-24 w-48 lg:h-[124px] lg:w-[240px]"
-            }`}
-          />
-        )}
-        {image && (
-          <div className="relative w-full shrink-0 self-start overflow-hidden rounded-2xl border border-primary/10 shadow-[0_10px_28px_-18px_oklch(0.42_0.09_170/0.45)] sm:ml-auto sm:w-60 lg:w-[280px]">
-            <img
-              src={image}
-              alt=""
-              aria-hidden="true"
-              className="h-24 w-full object-cover object-[70%_50%] sm:h-[116px]"
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-primary/[0.22] via-transparent to-transparent"
-            />
-          </div>
-        )}
       </div>
     </section>
   );

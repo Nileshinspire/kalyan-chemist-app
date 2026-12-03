@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { HealthReading } from "@/components/family/types";
 
@@ -91,8 +91,21 @@ function seed() {
     "api.familyHealth.getAvailability": { familyHealthEnabled: true },
     "api.familyHealth.list": members,
     "api.familyHealth.summary": { members: 2, readings: 2, reports: 2 },
+    "api.pillReminders.list": [
+      {
+        _id: "rem-1",
+        medicineName: "Metformin",
+        memberId: "member-a",
+        memberName: "Asha",
+        isActive: true,
+        todayDoses: [{ scheduledFor: now - 60 * 60 * 1000, time: "08:00", isPast: true }],
+      },
+    ],
+    "api.pillReminders.history": [],
+    "api.familyHealth.listFamilyReadings": [],
+    "api.labTests.myBookings": [],
+    "api.refills.listReminders": [],
     "api.appointments.myAppointments": [],
-    "api.pillReminders.list": [],
     "api.healthTracker.list": readings,
     "api.healthTracker.listReports": reports,
     "api.healthTracker.getConfig": {
@@ -117,46 +130,53 @@ function renderAt(path: string, element: React.ReactElement, route: string) {
 }
 
 describe("family health redesign", () => {
-  it("dashboard: premium hero, single add action, no quick-action duplicates", () => {
+  it("dashboard: dark family card, today's pending care, no duplicate add actions", () => {
     renderAt("/family-health", <FamilyHealth />, "/family-health");
-    expect(
-      screen.getByRole("heading", { name: "Your Family's Health, All in One Place" }),
-    ).toBeInTheDocument();
-    expect(screen.getByAltText("")).toBeInTheDocument();
-    expect(screen.getAllByText("addFamilyMember")).toHaveLength(1);
-    expect(screen.getAllByText("Health Analytics")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Asha's Family" })).toBeInTheDocument();
+    expect(screen.getByText("Things need you today")).toBeInTheDocument();
+    expect(screen.getAllByText(/1 dose/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /Review/ })).toBeInTheDocument();
+    expect(screen.getByText("Quick care")).toBeInTheDocument();
+    expect(screen.getByText("Next dose · Asha")).toBeInTheDocument();
+    expect(screen.getByText("Private to your account. Never visible to admin.")).toBeInTheDocument();
+    expect(screen.queryByText("addFamilyMember")).toBeNull();
     expect(screen.queryByText("Quick Actions")).toBeNull();
     expect(screen.queryByText("Add Measurement")).toBeNull();
     expect(screen.queryByText("addReading")).toBeNull();
   });
 
-  it("member profile: one add-reading, no upload actions", () => {
+  it("member profile tabs: readings owns the single add action, reports own upload", () => {
     renderAt("/family-health/member-a", <FamilyMemberHealth />, "/family-health/:memberId");
     expect(screen.getByRole("heading", { name: "Asha" })).toBeInTheDocument();
+    expect(screen.getAllByLabelText("editFamilyMember")).toHaveLength(1);
+    expect(screen.queryByText("addReading")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Readings" }));
     expect(screen.getAllByText("addReading")).toHaveLength(1);
-    expect(screen.getAllByText("editFamilyMember")).toHaveLength(1);
-    expect(screen.queryByText("uploadReport")).toBeNull();
-    expect(screen.queryByText("uploadPrescription")).toBeNull();
-  });
 
-  it("reports section: compares two saved reports side by side", () => {
-    renderAt(
-      "/family-health/member-a/reports",
-      <FamilyMemberSection />,
-      "/family-health/:memberId/:section",
-    );
-    expect(screen.getByRole("heading", { name: "Compare reports" })).toBeInTheDocument();
-    expect(screen.getByText("Earlier report")).toBeInTheDocument();
-    expect(screen.getByText("Later report")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Reports" }));
     expect(screen.getAllByText("uploadReport")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Compare reports" })).toBeInTheDocument();
+    expect(screen.queryByText("addReading")).toBeNull();
   });
 
-  it("records section: a single add-reading action", () => {
+  it("records section no longer duplicates the tracker's add action", () => {
     renderAt(
       "/family-health/member-a/records",
       <FamilyMemberSection />,
       "/family-health/:memberId/:section",
     );
-    expect(screen.getAllByText("addReading")).toHaveLength(1);
+    expect(screen.queryByText("addReading")).toBeNull();
+  });
+
+  it("reports section is a read-only legacy view with no second upload or compare action", () => {
+    renderAt(
+      "/family-health/member-a/reports",
+      <FamilyMemberSection />,
+      "/family-health/:memberId/:section",
+    );
+    expect(screen.getByText("Lipid profile")).toBeInTheDocument();
+    expect(screen.queryByText("Compare reports")).toBeNull();
+    expect(screen.queryByText("uploadReport")).toBeNull();
   });
 });
