@@ -23,6 +23,91 @@ async function requireAdmin(ctx: { db: any; auth: any }) {
   return userId;
 }
 
+// ── Business-day helpers (Asia/Kolkata) ──
+// IST is UTC+05:30 all year round (no daylight saving), so a fixed offset is
+// exact. The Convex runtime's own clock is UTC, which is why every "today"
+// boundary below must be derived from this offset instead of the server's local
+// `new Date(...)` fields — otherwise "today" starts at 05:30 IST.
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Ist midnight at the start of the day that contains `ms`. */
+function startOfISTDay(ms: number): number {
+  return Math.floor((ms + IST_OFFSET_MS) / DAY_MS) * DAY_MS - IST_OFFSET_MS;
+}
+
+/** IST midnight of the first day of the month `monthOffset` months from `ms`. */
+function startOfISTMonth(ms: number, monthOffset = 0): number {
+  const ist = new Date(ms + IST_OFFSET_MS);
+  return (
+    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() + monthOffset, 1) -
+    IST_OFFSET_MS
+  );
+}
+
+/**
+ * Timestamp at which an order entered `status`.
+ *
+ * Orders do not share one timestamp: a delivery records `deliveredAt` (newer
+ * rows) and always a `delivered` entry in `statusHistory`; a cancellation has
+ * no dedicated field and is recorded only as a `cancelled` statusHistory entry.
+ * Legacy rows written before status history existed have neither, so their
+ * `updatedAt` — the write that set the terminal status — is the last resort.
+ * `null` means the event never happened to this order.
+ */
+function statusOccurredAt(order: any, status: string): number | null {
+  if (status === "delivered" && typeof order.deliveredAt === "number") {
+    return order.deliveredAt;
+  }
+  let latest: number | null = null;
+  for (const entry of Array.isArray(order.statusHistory) ? order.statusHistory : []) {
+    if (entry?.status === status && typeof entry.timestamp === "number") {
+      if (latest === null || entry.timestamp > latest) latest = entry.timestamp;
+    }
+  }
+  if (latest !== null) return latest;
+  if (order.status === status && typeof order.updatedAt === "number") {
+    return order.updatedAt;
+  }
+  return null;
+}
+
+/** Report dimension: the stored timestamp a window is applied to. */
+type ReportEvent = "created" | "delivered" | "cancelled";
+
+function orderEventTimestamp(order: any, event: ReportEvent): number | null {
+  if (event === "delivered") return statusOccurredAt(order, "delivered");
+  if (event === "cancelled") return statusOccurredAt(order, "cancelled");
+  return typeof order.createdAt === "number" ? order.createdAt : null;
+}
+
+/**
+ * Revenue/status summary for a set of order rows.
+ *
+ * Revenue follows the existing business rule used across the admin panel:
+ * every order counts once at `totalAmount` unless it is cancelled. Refunded
+ * rows keep their amount, exactly as `dashboardStats` and `salesReport` do.
+ */
+function summarizeOrderRows(rows: { status: string; totalAmount: number }[]) {
+  const counts: Record<string, number> = {};
+  let revenue = 0;
+  let salesOrders = 0;
+  for (const order of rows) {
+    counts[order.status] = (counts[order.status] ?? 0) + 1;
+    if (order.status !== "cancelled") {
+      revenue += order.totalAmount;
+      salesOrders += 1;
+    }
+  }
+  return {
+    totalOrders: rows.length,
+    salesOrders,
+    revenue,
+    averageOrderValue: salesOrders > 0 ? Math.round(revenue / salesOrders) : 0,
+    counts,
+  };
+}
+
 // ══════════════════════════════════════════════════════
 //  DASHBOARD / ANALYTICS
 // ══════════════════════════════════════════════════════
@@ -37,10 +122,10 @@ export const dashboardStats = query({
     const allUsers = await ctx.db.query("users").collect();
     const allPrescriptions = await ctx.db.query("prescriptions").collect();
 
-    // ── Today's boundaries ──
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const todayEnd = todayStart + 24 * 60 * 60 * 1000;
+    // ── Today's boundaries (Asia/Kolkata, never the server's UTC day) ──
+    const nowMs = Date.now();
+    const todayStart = startOfISTDay(nowMs);
+    const todayEnd = todayStart + DAY_MS;
 
     const todayOrders = allOrders.filter(
       (o) => o.createdAt >= todayStart && o.createdAt < todayEnd
@@ -48,6 +133,18 @@ export const dashboardStats = query({
     const todaySales = todayOrders
       .filter((o) => o.status !== "cancelled")
       .reduce((sum, o) => sum + o.totalAmount, 0);
+
+    // Status figures for TODAY. "Today's pending/processing" are today's orders
+    // that are currently in that state; "today's delivered/cancelled" use the
+    // actual delivery and cancellation timestamps, which can belong to an order
+    // created on an earlier day. Lifetime counts stay available separately
+    // below, so the two are never added together.
+    const occurredToday = (o: any, status: string) => {
+      const at = statusOccurredAt(o, status);
+      return at !== null && at >= todayStart && at < todayEnd;
+    };
+    const todayDelivered = allOrders.filter((o) => occurredToday(o, "delivered")).length;
+    const todayCancelled = allOrders.filter((o) => occurredToday(o, "cancelled")).length;
 
     const totalRevenue = allOrders
       .filter((o) => o.status !== "cancelled")
@@ -74,17 +171,19 @@ export const dashboardStats = query({
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, 5);
 
-    // Monthly revenue (last 6 months)
+    // Monthly revenue (last 6 IST months). The end bound is the first instant
+    // of the next month, so the final day of each month is fully included.
     const monthlyRevenue: { month: string; revenue: number }[] = [];
     for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const month = d.toLocaleString("en-IN", { month: "short" });
-      const start = d.getTime();
-      const end = new Date(d.getFullYear(), d.getMonth() + 1, 0).getTime();
+      const start = startOfISTMonth(nowMs, -i);
+      const end = startOfISTMonth(nowMs, -i + 1);
+      const month = new Date(start + IST_OFFSET_MS).toLocaleString("en-IN", {
+        month: "short",
+        timeZone: "UTC",
+      });
       const rev = allOrders
         .filter(
-          (o) =>
-            o.status !== "cancelled" && o.createdAt >= start && o.createdAt <= end
+          (o) => o.status !== "cancelled" && o.createdAt >= start && o.createdAt < end
         )
         .reduce((sum, o) => sum + o.totalAmount, 0);
       monthlyRevenue.push({ month, revenue: rev });
@@ -101,6 +200,11 @@ export const dashboardStats = query({
       totalOrders: allOrders.length,
       todaySales,
       todayOrders: todayOrders.length,
+      todayRevenue: todaySales,
+      todayPending: todayOrders.filter((o) => o.status === "pending").length,
+      todayProcessing: todayOrders.filter((o) => o.status === "processing").length,
+      todayDelivered,
+      todayCancelled,
       pendingOrders,
       deliveredOrders,
       cancelledOrders,
@@ -283,27 +387,28 @@ export const deleteCategory = mutation({
 //  ORDERS
 // ══════════════════════════════════════════════════════
 
-export const listOrders = query({
-  args: {},
-  handler: async (ctx) => {
-    await requireAdmin(ctx);
-    const orders = await ctx.db.query("orders").collect();
-    const users = await ctx.db.query("users").collect();
+/**
+ * Add the customer/prescription/tracking fields the admin order views show to
+ * a set of order rows. The rows themselves come from the caller, so the same
+ * shaping is used for the all-time list and for a date-filtered report.
+ */
+async function adminOrderRows(ctx: any, orders: any[]) {
+  const users: any[] = await ctx.db.query("users").collect();
     const userMap = new Map(users.map((u) => [u._id, u.name || u.email || "Unknown"]));
-    const activeSessions = await ctx.db
+    const activeSessions: any[] = await ctx.db
       .query("delivery_tracking")
-      .withIndex("by_active", (q) => q.eq("active", true))
+      .withIndex("by_active", (q: any) => q.eq("active", true))
       .collect();
     const activeByOrder = new Map(
       activeSessions.map((session) => [session.orderId as string, session]),
     );
-    const prescriptions = await ctx.db.query("prescriptions").collect();
+    const prescriptions: any[] = await ctx.db.query("prescriptions").collect();
     const prescriptionById = new Map(
       prescriptions.map((rx) => [rx._id as string, rx]),
     );
     return orders
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .map((o) => {
+      .sort((a: any, b: any) => b.createdAt - a.createdAt)
+      .map((o: any) => {
         const session = activeByOrder.get(o._id as string);
         const prescription = o.prescriptionId
           ? prescriptionById.get(o.prescriptionId as string)
@@ -320,6 +425,164 @@ export const listOrders = query({
           lastLocationAt: session?.lastLocationAt ?? null,
         };
       });
+}
+
+export const listOrders = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    return await adminOrderRows(ctx, await ctx.db.query("orders").collect());
+  },
+});
+
+/**
+ * Orders report for one explicit epoch-ms window, filtered by the database
+ * itself.
+ *
+ * `from` is inclusive, `to` is exclusive, and both are passed in by the client
+ * already resolved to Asia/Kolkata midnight boundaries (00:00 IST of the first
+ * requested day up to 00:00 IST of the day after the last one). Because the
+ * window is applied through the `by_createdAt` index, a "Today" report can only
+ * ever contain orders created today — there is no unfiltered payload for the UI
+ * to fall back to. Omit both bounds for the complete all-time report.
+ *
+ * `allTime` is returned alongside the scoped rows so the page can show the
+ * separate historical overview without a second round trip and without mixing
+ * lifetime figures into the filtered period.
+ *
+ * `status` narrows the report to one order status (e.g. the dashboard's
+ * "Pending Orders" card). It is applied to the rows, the summary and the
+ * comparison window here — not by hiding rows in the browser — so a Pending
+ * report shows pending counts and pending revenue, never the whole period's
+ * totals. The status breakdown in `summary.counts` therefore only contains the
+ * selected status, which is what the page displays above the list.
+ *
+ * `event` chooses which stored timestamp the window is applied to: order
+ * creation (default), delivery (`deliveredAt` / statusHistory) or cancellation
+ * (statusHistory, falling back to `updatedAt` for legacy rows). A "delivered
+ * today" report therefore contains orders DELIVERED today — including ones
+ * placed yesterday — and never mixes them with orders merely created today.
+ */
+export const reportOrders = query({
+  args: {
+    from: v.optional(v.number()),
+    to: v.optional(v.number()),
+    // Optional equal-length window immediately before `from`, used only for
+    // the period-over-period comparison shown in the report header.
+    previousFrom: v.optional(v.number()),
+    previousTo: v.optional(v.number()),
+    // Optional order-status filter; absent or "all" means every status.
+    status: v.optional(v.string()),
+    // Which stored timestamp the window applies to.
+    event: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+
+    const from =
+      typeof args.from === "number" && Number.isFinite(args.from)
+        ? args.from
+        : null;
+    const to =
+      typeof args.to === "number" && Number.isFinite(args.to)
+        ? args.to
+        : null;
+    const previousFrom =
+      typeof args.previousFrom === "number" && Number.isFinite(args.previousFrom)
+        ? args.previousFrom
+        : null;
+    const previousTo =
+      typeof args.previousTo === "number" && Number.isFinite(args.previousTo)
+        ? args.previousTo
+        : null;
+
+    const status =
+      typeof args.status === "string" &&
+      args.status.length > 0 &&
+      args.status !== "all"
+        ? args.status
+        : null;
+    const event: ReportEvent =
+      args.event === "delivered" || args.event === "cancelled"
+        ? args.event
+        : "created";
+    const withStatus = (rows: any[]) =>
+      status === null ? rows : rows.filter((row) => row.status === status);
+
+    // The window is always applied to real stored rows. A creation-date window
+    // uses the `by_createdAt` index; the delivery/cancellation windows filter
+    // the same table by the timestamp of that event, because those events have
+    // no index and can fall on a different day than the order was placed.
+    const scopeWindow = async (
+      lower: number | null,
+      upper: number | null,
+    ): Promise<any[]> => {
+      // An empty or inverted window returns no rows rather than everything.
+      if (lower !== null && upper !== null && lower >= upper) return [];
+      if (event === "created") {
+        if (lower !== null && upper !== null) {
+          return await ctx.db
+            .query("orders")
+            .withIndex("by_createdAt", (q: any) =>
+              q.gte("createdAt", lower).lt("createdAt", upper)
+            )
+            .collect();
+        }
+        if (lower !== null) {
+          return await ctx.db
+            .query("orders")
+            .withIndex("by_createdAt", (q: any) => q.gte("createdAt", lower))
+            .collect();
+        }
+        if (upper !== null) {
+          return await ctx.db
+            .query("orders")
+            .withIndex("by_createdAt", (q: any) => q.lt("createdAt", upper))
+            .collect();
+        }
+        return await ctx.db.query("orders").collect();
+      }
+      const all = await ctx.db.query("orders").collect();
+      return all.filter((row: any) => {
+        const at = orderEventTimestamp(row, event);
+        if (at === null) return false;
+        return (lower === null || at >= lower) && (upper === null || at < upper);
+      });
+    };
+
+    const scoped = await scopeWindow(from, to);
+
+    // The lifetime overview always describes the whole table, except when the
+    // scoped rows already ARE the whole table.
+    const allOrders =
+      from === null && to === null && event === "created"
+        ? scoped
+        : await ctx.db.query("orders").collect();
+
+    // The comparison window is scoped exactly like the report itself, so the
+    // previous period's figures are real database aggregates on the same event
+    // basis and are never inferred from the current period's rows.
+    const previousRows =
+      previousFrom !== null && previousTo !== null
+        ? await scopeWindow(previousFrom, previousTo)
+        : null;
+
+    // One filtered dataset drives every figure on the page: the list, the
+    // summary cards, the charts, the daily table and the period comparison all
+    // read the same status-scoped rows.
+    const scopedRows = withStatus(scoped);
+
+    return {
+      from,
+      to,
+      status,
+      event,
+      orders: await adminOrderRows(ctx, scopedRows),
+      summary: summarizeOrderRows(scopedRows),
+      allTime: summarizeOrderRows(allOrders),
+      previous:
+        previousRows === null ? null : summarizeOrderRows(withStatus(previousRows)),
+    };
   },
 });
 

@@ -744,6 +744,9 @@ const schema = defineSchema(
       .index("by_user", ["userId"])
       .index("by_status", ["status"])
       .index("by_user_created", ["userId", "createdAt"])
+      // Order-date reporting: lets the admin report read only the rows created
+      // inside a requested window instead of the whole orders table.
+      .index("by_createdAt", ["createdAt"])
       .index("by_delivery_boy", ["deliveryBoyId"])
       .index("by_prescription", ["prescriptionId"]),
 

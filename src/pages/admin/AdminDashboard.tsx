@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -54,54 +55,93 @@ const STATUS_LABELS: Record<string, string> = {
 
 const PIE_COLORS = ["#eab308", "#3b82f6", "#3b82f6", "#a855f7", "#22c55e", "#ef4444"];
 
+interface StatCard {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  value: string | number;
+  color: string;
+  link: string;
+}
+
 export default function AdminDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const stats = useQuery(api.admin.dashboardStats);
+  // "Today" is computed by the backend from Asia/Kolkata midnight to midnight —
+  // the same boundary the Orders report filters on — so the card and the
+  // filtered view can never disagree.
+  const todaySales = stats?.todaySales ?? 0;
+  const todayOrders = stats?.todayOrders ?? 0;
 
-  const statCards = stats
+  const todayCards: StatCard[] = stats
     ? [
         {
           icon: IndianRupee,
           label: "Today's Sales",
-          value: formatCurrency(stats.todaySales),
+          value: formatCurrency(todaySales),
           color: "bg-green-500/10 text-green-600",
-          link: "/admin/orders",
+          link: "/admin/orders?range=today",
         },
         {
           icon: ShoppingCart,
           label: "Today's Orders",
-          value: stats.todayOrders,
+          value: todayOrders,
           color: "bg-blue-500/10 text-blue-600",
-          link: "/admin/orders",
+          link: "/admin/orders?range=today",
         },
+      ]
+    : [];
+
+  // Today's status breakdown. Every figure is scoped to today by the backend:
+  // pending/processing count today's orders currently in that state, delivered
+  // and cancelled use the actual delivery/cancellation timestamps, so an order
+  // placed earlier but delivered today is counted here (and nowhere else).
+  const todayStatusCards: StatCard[] = stats
+    ? [
         {
           icon: Clock,
-          label: "Pending Orders",
-          value: stats.pendingOrders,
+          label: "Today's Pending",
+          value: stats.todayPending,
           color: "bg-amber-500/10 text-amber-600",
-          link: "/admin/orders",
+          link: "/admin/orders?range=today&status=pending",
         },
+        {
+          icon: Package,
+          label: "Today's Processing",
+          value: stats.todayProcessing,
+          color: "bg-purple-500/10 text-purple-600",
+          link: "/admin/orders?range=today&status=processing",
+        },
+        {
+          icon: CheckCircle2,
+          label: "Today's Delivered",
+          value: stats.todayDelivered,
+          color: "bg-emerald-500/10 text-emerald-600",
+          // event=delivered applies the day to deliveredAt, not the order date.
+          // No status filter: this is exactly the set counted above, including
+          // orders that were delivered today and refunded afterwards.
+          link: "/admin/orders?range=today&event=delivered",
+        },
+        {
+          icon: XCircle,
+          label: "Today's Cancelled",
+          value: stats.todayCancelled,
+          color: "bg-red-500/10 text-red-600",
+          // event=cancelled applies the day to the cancellation timestamp.
+          link: "/admin/orders?range=today&status=cancelled&event=cancelled",
+        },
+      ]
+    : [];
+
+  // Current, non-dated business snapshot (stock and accounts have no date).
+  const snapshotCards: StatCard[] = stats
+    ? [
         {
           icon: FileText,
           label: "Pending Prescriptions",
           value: stats.pendingPrescriptions,
           color: "bg-indigo-500/10 text-indigo-600",
           link: "/admin/prescriptions",
-        },
-        {
-          icon: CheckCircle2,
-          label: "Delivered",
-          value: stats.deliveredOrders,
-          color: "bg-emerald-500/10 text-emerald-600",
-          link: "/admin/orders",
-        },
-        {
-          icon: XCircle,
-          label: "Cancelled",
-          value: stats.cancelledOrders,
-          color: "bg-red-500/10 text-red-600",
-          link: "/admin/orders",
         },
         {
           icon: Users,
@@ -115,17 +155,41 @@ export default function AdminDashboard() {
           label: "Low Stock",
           value: stats.lowStock,
           color: "bg-orange-500/10 text-orange-600",
-          link: "/admin/inventory",
+          link: "/admin/inventory?filter=low_stock",
         },
         {
           icon: PackageX,
           label: "Out of Stock",
           value: stats.outOfStock,
           color: "bg-red-500/10 text-red-600",
-          link: "/admin/inventory",
+          link: "/admin/inventory?filter=out_of_stock",
         },
       ]
     : [];
+
+  const renderStatCard = (stat: StatCard, i: number) => (
+    <motion.div
+      key={stat.label}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: i * 0.04, duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+    >
+      <button
+        className="w-full text-left border-border/60 hover:shadow-sm hover:border-primary/20 transition-all duration-300 rounded-2xl bg-card border p-4 group"
+        onClick={() => navigate(stat.link)}
+      >
+        <div className="flex items-center gap-3">
+          <div className={`flex size-10 items-center justify-center rounded-xl ${stat.color}`}>
+            <stat.icon className="size-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground truncate">{stat.label}</p>
+            <p className="text-lg font-bold text-foreground">{stat.value}</p>
+          </div>
+        </div>
+      </button>
+    </motion.div>
+  );
 
   return (
     <AdminLayout>
@@ -154,41 +218,94 @@ export default function AdminDashboard() {
             <Loader2 className="size-6 animate-spin text-muted-foreground" />
           </div>
         ) : (
-          <div className="grid grid-cols-3 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-            {statCards.map((stat, i) => (
-              <motion.div
-                key={stat.label}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  delay: i * 0.04,
-                  duration: 0.4,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-              >
-                <button
-                  className="w-full text-left border-border/60 hover:shadow-sm hover:border-primary/20 transition-all duration-300 rounded-2xl bg-card border p-4 group"
-                  onClick={() => navigate(stat.link)}
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`flex size-10 items-center justify-center rounded-xl ${stat.color}`}
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-foreground">
+                Today ·{" "}
+                {new Date().toLocaleDateString("en-IN", {
+                  timeZone: "Asia/Kolkata",
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                })}
+              </h2>
+              <span className="text-[11px] text-muted-foreground">
+                Asia/Kolkata (IST) · midnight to midnight
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {todayCards.map(renderStatCard)}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <h2 className="text-sm font-bold text-foreground">
+                Today&apos;s order status
+              </h2>
+              <span className="text-[11px] text-muted-foreground">
+                Delivered / cancelled by their actual event date
+              </span>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {todayStatusCards.map(renderStatCard)}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <h2 className="text-sm font-bold text-foreground">
+                Business snapshot · all time
+              </h2>
+              <span className="text-[11px] text-muted-foreground">
+                Current totals — independent of today&apos;s figures
+              </span>
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {snapshotCards.map(renderStatCard)}
+            </div>
+          </>
+        )}
+
+        {/* All-Time Business Overview — kept separate from today's figures */}
+        {stats && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15 }}
+          >
+            <Card className="border-border/60 rounded-2xl">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-bold flex items-center gap-2">
+                  <TrendingUp className="size-4 text-primary" />
+                  All-Time Business Overview
+                </CardTitle>
+                <p className="text-[11px] text-muted-foreground">
+                  Complete history, every date — never mixed with today&apos;s figures above
+                </p>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
+                  {[
+                    { label: "All-Time Sales", value: formatCurrency(stats.totalRevenue), link: "/admin/orders" },
+                    { label: "All-Time Orders", value: stats.totalOrders, link: "/admin/orders" },
+                    { label: "Total Customers", value: stats.totalUsers, link: "/admin/users" },
+                    { label: "All-Time Pending", value: stats.statusCounts.pending ?? 0, link: "/admin/orders?status=pending" },
+                    { label: "All-Time Processing", value: stats.statusCounts.processing ?? 0, link: "/admin/orders?status=processing" },
+                    { label: "All-Time Confirmed", value: stats.statusCounts.confirmed ?? 0, link: "/admin/orders?status=confirmed" },
+                    { label: "All-Time Delivered", value: stats.statusCounts.delivered ?? 0, link: "/admin/orders?status=delivered" },
+                    { label: "All-Time Cancelled", value: stats.statusCounts.cancelled ?? 0, link: "/admin/orders?status=cancelled" },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      className="rounded-xl border border-border/40 bg-muted/30 p-3 text-left transition-all hover:border-primary/20 hover:bg-muted/50 hover:shadow-sm"
+                      onClick={() => navigate(item.link)}
                     >
-                      <stat.icon className="size-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground truncate">
-                        {stat.label}
-                      </p>
-                      <p className="text-lg font-bold text-foreground">
-                        {stat.value}
-                      </p>
-                    </div>
-                  </div>
-                </button>
-              </motion.div>
-            ))}
-          </div>
+                      <p className="text-base font-bold text-foreground">{item.value}</p>
+                      <p className="text-[11px] text-muted-foreground">{item.label}</p>
+                    </button>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
         )}
 
         {/* Charts Row */}
@@ -202,10 +319,16 @@ export default function AdminDashboard() {
             >
               <Card className="border-border/60 rounded-2xl">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-bold flex items-center gap-2">
-                    <TrendingUp className="size-4 text-primary" />
-                    Monthly Revenue
-                  </CardTitle>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/admin/orders?range=thisMonth")}
+                    className="text-left"
+                  >
+                    <CardTitle className="text-sm font-bold flex items-center gap-2 cursor-pointer hover:text-primary transition-colors">
+                      <TrendingUp className="size-4 text-primary" />
+                      Monthly Revenue
+                    </CardTitle>
+                  </button>
                 </CardHeader>
                 <CardContent className="pt-0">
                   {stats.monthlyRevenue.length > 0 ? (

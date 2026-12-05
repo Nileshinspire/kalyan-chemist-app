@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 
 const fnName = (reference: unknown) =>
   (reference as Record<symbol, string> | undefined)?.[Symbol.for("functionName")];
@@ -38,7 +39,26 @@ vi.mock("convex/react", () => ({
   useQuery: (query: unknown, args: unknown) => {
     if (args === "skip") return undefined;
     const name = fnName(query);
-    if (name === "admin:listOrders") return [order];
+    if (name === "admin:reportOrders")
+      return {
+        from: null,
+        to: null,
+        orders: [order],
+        summary: {
+          totalOrders: 1,
+          salesOrders: 1,
+          revenue: order.totalAmount,
+          averageOrderValue: order.totalAmount,
+          counts: { out_for_delivery: 1 },
+        },
+        allTime: {
+          totalOrders: 1,
+          salesOrders: 1,
+          revenue: order.totalAmount,
+          averageOrderValue: order.totalAmount,
+          counts: { out_for_delivery: 1 },
+        },
+      };
     if (name === "admin:getOrderById") return order;
     if (name === "deliveryAdmin:listDeliveryBoys") return [];
     return undefined;
@@ -67,7 +87,11 @@ beforeEach(() => {
 
 describe("Admin order WhatsApp actions", () => {
   it("opens the customer's chat with a pre-filled status message", () => {
-    render(<AdminOrders />);
+    render(
+      <MemoryRouter initialEntries={["/admin/orders"]}>
+        <AdminOrders />
+      </MemoryRouter>,
+    );
 
     // Open the order detail dialog
     fireEvent.click(screen.getByText("INV-1001"));
