@@ -19,9 +19,7 @@ import {
   Package,
   Plane,
   Plus,
-  Search,
   ShieldCheck,
-  ShoppingCart,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -32,7 +30,6 @@ import {
 import { toast } from "sonner";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
-import NotificationBell from "@/components/NotificationBell";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import {
@@ -47,9 +44,9 @@ import { stagePendingCartLine } from "@/lib/pending-cart";
 import { formatCurrency } from "@/lib/auth-utils";
 
 /** Brand green used across the Health Kits screen (header, banner, prices). */
-const BRAND = "#0E7C56";
-const BRAND_SOFT = "#EAF6EF";
-const PAGE_BG = "#FFFFFF";
+const BRAND = "var(--primary)";
+const BRAND_SOFT = "var(--accent)";
+const PAGE_BG = "var(--background)";
 
 type KitSort =
   | "featured"
@@ -109,7 +106,7 @@ function KitImage({
   }
   return (
     <div className={`flex h-full w-full items-center justify-center ${className}`}>
-      <Package className="size-9" style={{ color: `${BRAND}55` }} strokeWidth={1.4} aria-hidden="true" />
+      <Package className="size-9 text-primary/40" strokeWidth={1.4} aria-hidden="true" />
     </div>
   );
 }
@@ -146,8 +143,8 @@ function Chip({
       aria-pressed={active}
       className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors ${
         active
-          ? "border-[#0E7C56]/45 bg-[#EAF6EF] text-[#0E7C56]"
-          : "border-border/70 bg-card text-foreground/80 hover:border-[#0E7C56]/30"
+          ? "border-primary/45 bg-accent text-primary"
+          : "border-border/70 bg-card text-foreground/80 hover:border-primary/30"
       }`}
     >
       {Icon && <Icon className="size-3.5" strokeWidth={2} />}
@@ -210,14 +207,14 @@ function KitCard({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: Math.min(index, 8) * 0.03 }}
-      className="group flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[#E6ECE8] bg-card"
+      className="group flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card"
     >
       <div className="relative">
         <button
           type="button"
           onClick={() => onOpen(kit)}
           aria-label={`View ${kit.name}`}
-          className="block aspect-square w-full overflow-hidden bg-[#F6F8F5] p-3"
+          className="block aspect-square w-full overflow-hidden bg-muted p-3"
         >
           <span
             aria-hidden="true"
@@ -252,7 +249,7 @@ function KitCard({
         <button
           type="button"
           onClick={() => onOpen(kit)}
-          className="line-clamp-2 min-h-[2.1rem] text-left text-[12.5px] font-semibold leading-snug tracking-tight hover:text-[#0E7C56]"
+          className="line-clamp-2 min-h-[2.1rem] text-left text-[12.5px] font-semibold leading-snug tracking-tight hover:text-primary"
         >
           {kit.name}
         </button>
@@ -326,7 +323,7 @@ function KitCard({
             <button
               type="button"
               onClick={() => onAdd(kit)}
-              className="h-9 w-full rounded-lg border bg-card text-[12px] font-bold tracking-wide transition-colors hover:bg-[#EAF6EF]"
+              className="h-9 w-full rounded-lg border bg-card text-[12px] font-bold tracking-wide transition-colors hover:bg-accent"
               style={{ borderColor: BRAND, color: BRAND }}
             >
               ADD
@@ -344,7 +341,6 @@ export default function HealthKits() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedCategory = searchParams.get("category") ?? "";
 
-  const [search, setSearch] = useState("");
   const [sort, setSort] = useState<KitSort>("featured");
   const [maxPrice, setMaxPrice] = useState<number | undefined>(undefined);
   const [inStockOnly, setInStockOnly] = useState(false);
@@ -356,14 +352,12 @@ export default function HealthKits() {
 
   const categories = useQuery(api.healthKits.categories);
   const kits = useQuery(api.healthKits.list, {
-    search: search.trim() || undefined,
     categorySlug: selectedCategory || undefined,
     sort,
     inStockOnly,
     maxPrice,
   });
   const cartItems = useQuery(api.cart.list);
-  const cartCount = useQuery(api.cart.getCount);
   const deliveryConfig = useQuery(api.deliveryConfig.getPublic);
   const defaultAddress = useQuery(api.addresses.getDefault);
   const couponBanner = useQuery(api.coupons.homepageBanner);
@@ -390,7 +384,6 @@ export default function HealthKits() {
   };
 
   const resetFilters = () => {
-    setSearch("");
     setSort("featured");
     setMaxPrice(undefined);
     setInStockOnly(false);
@@ -480,22 +473,6 @@ export default function HealthKits() {
     }
   };
 
-  const handleSearchSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    const query = search.trim();
-    if (!query) {
-      scrollToKits();
-      return;
-    }
-    // Search this page's kits first; if nothing matches, hand the query to the
-    // app's existing product search so the search bar never dead-ends.
-    if (visibleKits !== undefined && visibleKits.length > 0) {
-      scrollToKits();
-      return;
-    }
-    navigate(`/products?search=${encodeURIComponent(query)}`);
-  };
-
   const serviceableAreas = useMemo(
     () => ((deliveryConfig?.pincodes ?? []) as any[]).filter((pin) => pin.isActive),
     [deliveryConfig],
@@ -566,77 +543,28 @@ export default function HealthKits() {
       <Navbar />
 
       <main className="pb-2">
-        {/* ── App-style green header: deliver-to, notifications, cart, kit search ── */}
-        <section className="text-white" style={{ backgroundColor: BRAND }}>
-          <div className="mx-auto max-w-7xl px-4 pb-4 pt-3 sm:px-6">
-            <div className="flex items-start justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setLocationOpen(true)}
-                className="min-w-0 text-left"
-                aria-label="Change delivery location"
-              >
-                <span className="flex items-center gap-1 text-[10px] font-medium text-white/80">
-                  <MapPin className="size-3" />
-                  Deliver to
-                </span>
-                <span className="mt-0.5 flex items-center gap-1 text-[15px] font-bold leading-tight">
-                  <span className="truncate">{deliverToLabel}</span>
-                  <ChevronDown className="size-4 shrink-0" />
-                </span>
-              </button>
-
-              <div className="flex shrink-0 items-center gap-1 [&_button]:text-white [&_button:hover]:bg-white/10">
-                <NotificationBell />
-                <button
-                  type="button"
-                  onClick={() => navigate(isAuthenticated ? "/cart" : "/auth?returnTo=/cart")}
-                  className="relative flex size-9 items-center justify-center rounded-xl hover:bg-white/10"
-                  aria-label={
-                    typeof cartCount === "number" && cartCount > 0
-                      ? `Cart, ${cartCount} items`
-                      : "Cart"
-                  }
-                >
-                  <ShoppingCart className="size-[18px]" />
-                  {typeof cartCount === "number" && cartCount > 0 && (
-                    <span className="pointer-events-none absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-0.5 text-[9px] font-bold leading-none text-[#0E7C56]">
-                      {cartCount > 99 ? "99+" : cartCount}
-                    </span>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <form onSubmit={handleSearchSubmit} className="relative mt-3" role="search">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2"
-                style={{ color: BRAND }}
-                aria-hidden="true"
-              />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search kits, medicines, brands…"
-                aria-label="Search health kits"
-                className="h-11 w-full rounded-xl border-0 bg-white pl-9 pr-9 text-[13px] text-foreground shadow-sm outline-none ring-0 placeholder:text-muted-foreground"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-3.5" />
-                </button>
-              )}
-            </form>
+        {/* ── Deliver-to row (search, bell and cart already live in the app header) ── */}
+        <section className="border-b border-border/70 bg-secondary/60">
+          <div className="mx-auto max-w-7xl px-4 py-2 sm:px-6">
+            <button
+              type="button"
+              onClick={() => setLocationOpen(true)}
+              className="flex w-full items-center gap-1.5 text-left"
+              aria-label="Change delivery location"
+            >
+              <MapPin className="size-3.5 shrink-0 text-primary" />
+              <span className="text-[10px] font-medium text-muted-foreground">Deliver to</span>
+              <span className="flex min-w-0 items-center gap-0.5 text-[12.5px] font-semibold text-foreground">
+                <span className="truncate">{deliverToLabel}</span>
+                <ChevronDown className="size-3.5 shrink-0" />
+              </span>
+              <ChevronRight className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+            </button>
           </div>
         </section>
 
         {/* ── Delivery strip (live delivery config) ── */}
-        <div className="border-b border-[#E6F1EA] bg-[#F0F8F2]">
+        <div className="border-b border-border bg-secondary">
           <div className="mx-auto flex max-w-7xl items-center gap-1.5 px-4 py-2 text-[11px] font-medium sm:px-6">
             <Truck className="size-3.5 shrink-0" style={{ color: BRAND }} />
             <span style={{ color: BRAND }}>
@@ -653,7 +581,7 @@ export default function HealthKits() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           {/* ── Health & Care Kits banner ── */}
           <section className="mt-3" aria-label="Health and care kits offers">
-            <div className="relative overflow-hidden rounded-2xl bg-[linear-gradient(120deg,#1AA36B_0%,#0E7C56_58%,#0A6B4A_100%)] p-4 text-white shadow-sm">
+            <div className="relative overflow-hidden rounded-2xl gradient-primary p-4 text-white shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h1 className="text-[20px] font-extrabold leading-tight tracking-tight">
@@ -669,7 +597,7 @@ export default function HealthKits() {
                       else resetFilters();
                       window.setTimeout(scrollToKits, 0);
                     }}
-                    className="mt-3 inline-flex h-8 items-center gap-1 rounded-full bg-white px-3.5 text-[11.5px] font-bold text-[#0E7C56] shadow-sm"
+                    className="mt-3 inline-flex h-8 items-center gap-1 rounded-full bg-white px-3.5 text-[11.5px] font-bold text-primary shadow-sm"
                   >
                     {activeSlide.cta}
                     <ChevronRight className="size-3.5" strokeWidth={2.6} />
@@ -692,7 +620,7 @@ export default function HealthKits() {
                     aria-label={`Show ${slide.title}`}
                     aria-current={index === bannerIndex}
                     className={`h-1.5 rounded-full transition-all ${
-                      index === bannerIndex ? "w-4 bg-[#0E7C56]" : "w-1.5 bg-[#D6E5DB]"
+                      index === bannerIndex ? "w-4 bg-primary" : "w-1.5 bg-border"
                     }`}
                   />
                 ))}
@@ -702,7 +630,7 @@ export default function HealthKits() {
 
           {/* ── Live coupon strip ── */}
           {couponOffer?.code && (
-            <div className="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-[#B9DCC7] bg-[#F1FAF4] px-3 py-2">
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-primary/25 bg-accent px-3 py-2">
               <Gift className="size-4 shrink-0" style={{ color: BRAND }} />
               <p className="min-w-0 flex-1 truncate text-[11.5px] font-medium text-foreground/85">
                 Code{" "}
@@ -714,8 +642,8 @@ export default function HealthKits() {
               <button
                 type="button"
                 onClick={copyCoupon}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border bg-white px-2.5 py-1 text-[10.5px] font-bold"
-                style={{ borderColor: `${BRAND}66`, color: BRAND }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-card px-2.5 py-1 text-[10.5px] font-bold"
+                style={{ color: BRAND }}
               >
                 <Copy className="size-3" />
                 Copy
@@ -773,13 +701,9 @@ export default function HealthKits() {
                     >
                       <span
                         className={`flex size-14 items-center justify-center overflow-hidden rounded-full border transition-colors ${
-                          active ? "bg-[#EAF6EF]" : "bg-[#F4F8F5]"
+                          active ? "border-primary bg-accent ring-2 ring-primary/20" : "border-border bg-muted"
                         }`}
-                        style={{
-                          borderColor: active ? BRAND : "#E3EBE5",
-                          boxShadow: active ? `0 0 0 2px ${BRAND}22` : undefined,
-                          color: BRAND,
-                        }}
+                        style={{ color: BRAND }}
                       >
                         {category.imageUrl ? (
                           <img
@@ -898,7 +822,7 @@ export default function HealthKits() {
                 {[0, 1, 2, 3, 4, 5].map((item) => (
                   <div
                     key={item}
-                    className="animate-pulse overflow-hidden rounded-xl border border-[#E6ECE8] bg-card"
+                    className="animate-pulse overflow-hidden rounded-xl border border-border bg-card"
                   >
                     <div className="aspect-square bg-muted" />
                     <div className="space-y-2 p-2.5">
@@ -911,7 +835,7 @@ export default function HealthKits() {
                 ))}
               </div>
             ) : visibleKits.length === 0 ? (
-              <div className="mt-3 rounded-2xl border border-dashed border-border bg-[#F7FAF8] px-4 py-10 text-center">
+              <div className="mt-3 rounded-2xl border border-dashed border-border bg-muted/40 px-4 py-10 text-center">
                 <div
                   className="mx-auto flex size-12 items-center justify-center rounded-2xl"
                   style={{ backgroundColor: BRAND_SOFT, color: BRAND }}
@@ -919,16 +843,16 @@ export default function HealthKits() {
                   <Package className="size-5" strokeWidth={1.6} />
                 </div>
                 <h3 className="mt-3 text-[14px] font-semibold">
-                  {search || selectedCategory || inStockOnly || maxPrice !== undefined
+                  {selectedCategory || inStockOnly || maxPrice !== undefined
                     ? "No kits match this selection"
                     : "Health kits are on the way"}
                 </h3>
                 <p className="mx-auto mt-1 max-w-sm text-[11.5px] leading-relaxed text-muted-foreground">
-                  {search || selectedCategory || inStockOnly || maxPrice !== undefined
-                    ? "Try another concern, clear the search, or remove a filter."
+                  {selectedCategory || inStockOnly || maxPrice !== undefined
+                    ? "Try another concern or remove a filter."
                     : "New curated kits will appear here as soon as they are published."}
                 </p>
-                {(search || selectedCategory || inStockOnly || maxPrice !== undefined) && (
+                {(selectedCategory || inStockOnly || maxPrice !== undefined) && (
                   <Button
                     variant="outline"
                     className="mt-4 h-9 rounded-full bg-card px-4 text-[11.5px]"
@@ -968,7 +892,7 @@ export default function HealthKits() {
         >
           <div className="mx-auto max-w-md px-3 pb-2 pr-[4.25rem]">
             <div
-              className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 shadow-[0_8px_24px_rgba(10,61,46,0.28)]"
+              className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 shadow-lg"
               style={{ backgroundColor: BRAND }}
             >
               <p className="min-w-0 truncate text-[12px] font-semibold text-white">
