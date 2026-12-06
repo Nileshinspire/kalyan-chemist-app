@@ -207,14 +207,14 @@ function KitCard({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: Math.min(index, 8) * 0.03 }}
-      className="group flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card"
+      className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card p-1.5 transition-all duration-300 hover:border-primary/20 hover:shadow-card-hover max-sm:p-1"
     >
       <div className="relative">
         <button
           type="button"
           onClick={() => onOpen(kit)}
           aria-label={`View ${kit.name}`}
-          className="block aspect-square w-full overflow-hidden bg-muted p-3"
+          className="block aspect-square w-full overflow-hidden rounded-lg border border-border/50 bg-white p-3"
         >
           <span
             aria-hidden="true"
@@ -228,7 +228,7 @@ function KitCard({
         </button>
 
         {kit.discountPercent > 0 && (
-          <span className="absolute left-2 top-2 rounded-md bg-[#F5A524] px-1.5 py-[3px] text-[9.5px] font-extrabold leading-none tracking-wide text-white shadow-sm">
+          <span className="absolute left-2 top-2 rounded-[4px] gradient-primary px-1.5 py-[3px] text-[9.5px] font-extrabold leading-none tracking-wide text-white shadow-sm">
             {kit.discountPercent}% OFF
           </span>
         )}
@@ -323,8 +323,7 @@ function KitCard({
             <button
               type="button"
               onClick={() => onAdd(kit)}
-              className="h-9 w-full rounded-lg border bg-card text-[12px] font-bold tracking-wide transition-colors hover:bg-accent"
-              style={{ borderColor: BRAND, color: BRAND }}
+              className="h-9 w-full rounded-lg gradient-primary text-[12px] font-bold tracking-wide text-white shadow-sm transition-all duration-300 hover:shadow-glow active:scale-[0.99]"
             >
               ADD
             </button>
@@ -423,6 +422,11 @@ export default function HealthKits() {
     if (!freeDeliveryOnly || freeDeliveryThreshold <= 0) return kits;
     return kits.filter((kit) => kit.sellingPrice >= freeDeliveryThreshold);
   }, [kits, freeDeliveryOnly, freeDeliveryThreshold]);
+
+  /** True only when the free-delivery cut-off actually excludes some kits. */
+  const freeDeliveryMatters =
+    freeDeliveryThreshold > 0 &&
+    (kits ?? []).some((kit) => kit.sellingPrice < freeDeliveryThreshold);
 
   const handleAdd = async (kit: any) => {
     if (!kit.available) {
@@ -581,7 +585,15 @@ export default function HealthKits() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           {/* ── Health & Care Kits banner ── */}
           <section className="mt-3" aria-label="Health and care kits offers">
-            <div className="relative overflow-hidden rounded-2xl gradient-primary p-4 text-white shadow-sm">
+            <div
+              className="relative overflow-hidden rounded-2xl p-4 text-white shadow-sm"
+              style={{
+                /* Identical to the homepage hero so the kit banner reads as the
+                   same brand surface, not a brighter second green. */
+                background:
+                  "linear-gradient(160deg, oklch(0.42 0.09 170) 0%, oklch(0.38 0.10 168) 40%, oklch(0.35 0.08 172) 100%)",
+              }}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h1 className="text-[20px] font-extrabold leading-tight tracking-tight">
@@ -686,7 +698,7 @@ export default function HealthKits() {
             ) : (
               <div
                 className="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
-                style={{ scrollbarWidth: "thin" }}
+                style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
               >
                 {categories.map((category: any) => {
                   const active = selectedCategory === category.slug;
@@ -701,9 +713,10 @@ export default function HealthKits() {
                     >
                       <span
                         className={`flex size-14 items-center justify-center overflow-hidden rounded-full border transition-colors ${
-                          active ? "border-primary bg-accent ring-2 ring-primary/20" : "border-border bg-muted"
+                          active
+                            ? "border-primary bg-primary text-white ring-2 ring-primary/20"
+                            : "border-primary/15 bg-primary/10 text-primary"
                         }`}
-                        style={{ color: BRAND }}
                       >
                         {category.imageUrl ? (
                           <img
@@ -750,10 +763,7 @@ export default function HealthKits() {
               </p>
             )}
 
-            <div
-              className="-mx-4 mt-2.5 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
-              style={{ scrollbarWidth: "thin" }}
-            >
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 pb-1">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
@@ -805,16 +815,21 @@ export default function HealthKits() {
                 label="Top rated"
                 onClick={() => setSort(sort === "top_rated" ? "featured" : "top_rated")}
               />
-              {freeDeliveryThreshold > 0 && (
+              {/* Only offered when it can actually change the list; otherwise it
+                  was a chip that looked tappable but returned the same kits. */}
+              {(freeDeliveryMatters || freeDeliveryOnly) && (
                 <Chip
                   active={freeDeliveryOnly}
                   label="Free delivery"
                   onClick={() => setFreeDeliveryOnly((value) => !value)}
                 />
               )}
-              {inStockOnly && (
-                <Chip active label="In stock" onClick={() => setInStockOnly(false)} trailing={<X className="size-3" />} />
-              )}
+              <Chip
+                active={inStockOnly}
+                label="In stock"
+                onClick={() => setInStockOnly((value) => !value)}
+                trailing={inStockOnly ? <X className="size-3" /> : undefined}
+              />
             </div>
 
             {visibleKits === undefined ? (
@@ -891,10 +906,7 @@ export default function HealthKits() {
           style={{ bottom: "calc(3.5rem + env(safe-area-inset-bottom))" }}
         >
           <div className="mx-auto max-w-md px-3 pb-2 pr-[4.25rem]">
-            <div
-              className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 shadow-lg"
-              style={{ backgroundColor: BRAND }}
-            >
+            <div className="flex items-center justify-between gap-2 rounded-xl gradient-primary px-3 py-2 shadow-lg">
               <p className="min-w-0 truncate text-[12px] font-semibold text-white">
                 {kitCart.quantity} {kitCart.quantity === 1 ? "kit" : "kits"} ·{" "}
                 {formatCurrency(kitCart.total)}
@@ -1030,7 +1042,7 @@ export default function HealthKits() {
                 label="In stock only"
                 onClick={() => setInStockOnly((value) => !value)}
               />
-              {freeDeliveryThreshold > 0 && (
+              {(freeDeliveryMatters || freeDeliveryOnly) && (
                 <Chip
                   active={freeDeliveryOnly}
                   label={`Free delivery (above ${formatCurrency(freeDeliveryThreshold)})`}
@@ -1042,8 +1054,7 @@ export default function HealthKits() {
             <button
               type="button"
               onClick={() => setFilterOpen(false)}
-              className="mt-5 h-10 w-full rounded-xl text-[12.5px] font-bold text-white"
-              style={{ backgroundColor: BRAND }}
+              className="mt-5 h-10 w-full rounded-xl gradient-primary text-[12.5px] font-bold text-white"
             >
               Show {visibleKits?.length ?? 0} {(visibleKits?.length ?? 0) === 1 ? "kit" : "kits"}
             </button>
