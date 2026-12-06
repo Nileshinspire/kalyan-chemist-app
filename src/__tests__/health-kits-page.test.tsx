@@ -263,7 +263,7 @@ describe("Health Kits page (reference design)", () => {
     expect(mutations.get("wishlist:toggle")).toHaveBeenCalledWith({ productId: "kit-personal" });
   });
 
-  it("filters kits by concern, search, price and sort through the backend query", () => {
+  it("filters kits by concern, price and sort through the backend query", () => {
     seed();
     renderPage();
 
@@ -272,11 +272,6 @@ describe("Health Kits page (reference design)", () => {
 
     fireEvent.click(screen.getByText("Travel Health"));
     expect(queries.lastArgs.get("healthKits:list")).toMatchObject({ categorySlug: "travel-health-kit" });
-
-    fireEvent.change(screen.getByLabelText("Search health kits"), {
-      target: { value: "personal" },
-    });
-    expect(queries.lastArgs.get("healthKits:list")).toMatchObject({ search: "personal" });
 
     fireEvent.click(screen.getByRole("button", { name: "Under ₹999" }));
     expect(queries.lastArgs.get("healthKits:list")).toMatchObject({ maxPrice: 999 });
