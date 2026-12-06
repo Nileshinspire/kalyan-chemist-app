@@ -31,7 +31,7 @@ import { toast } from "sonner";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -249,7 +249,7 @@ function KitCard({
         <button
           type="button"
           onClick={() => onOpen(kit)}
-          className="line-clamp-2 min-h-[2.1rem] text-left text-[12.5px] font-semibold leading-snug tracking-tight hover:text-primary"
+          className="line-clamp-2 min-h-[2.1rem] text-left text-[12.5px] font-semibold leading-snug tracking-tight hover:text-primary sm:text-[13.5px]"
         >
           {kit.name}
         </button>
@@ -274,7 +274,7 @@ function KitCard({
         )}
 
         <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-          <span className="text-[15px] font-bold leading-none tracking-tight">
+          <span className="text-[15px] font-bold leading-none tracking-tight sm:text-base">
             {formatCurrency(kit.sellingPrice)}
           </span>
           {kit.savings > 0 && (
@@ -323,7 +323,7 @@ function KitCard({
             <button
               type="button"
               onClick={() => onAdd(kit)}
-              className="h-9 w-full rounded-lg gradient-primary text-[12px] font-bold tracking-wide text-white shadow-sm transition-all duration-300 hover:shadow-glow active:scale-[0.99]"
+              className="h-9 w-full rounded-lg gradient-primary text-[12px] font-bold tracking-wide text-white shadow-sm transition-all duration-300 hover:shadow-glow active:scale-[0.99] sm:text-[13px]"
             >
               ADD
             </button>
@@ -586,7 +586,7 @@ export default function HealthKits() {
           {/* ── Health & Care Kits banner ── */}
           <section className="mt-3" aria-label="Health and care kits offers">
             <div
-              className="relative overflow-hidden rounded-2xl p-4 text-white shadow-sm"
+              className="relative overflow-hidden rounded-2xl p-4 text-white shadow-sm sm:p-6"
               style={{
                 /* Identical to the homepage hero so the kit banner reads as the
                    same brand surface, not a brighter second green. */
@@ -594,12 +594,12 @@ export default function HealthKits() {
                   "linear-gradient(160deg, oklch(0.42 0.09 170) 0%, oklch(0.38 0.10 168) 40%, oklch(0.35 0.08 172) 100%)",
               }}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h1 className="text-[20px] font-extrabold leading-tight tracking-tight">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <h1 className="text-[20px] font-extrabold leading-tight tracking-tight sm:text-[26px]">
                     {activeSlide.title}
                   </h1>
-                  <p className="mt-1 max-w-[200px] text-[11.5px] leading-snug text-white/85">
+                  <p className="mt-1 max-w-[210px] text-[11.5px] leading-snug text-white/85 sm:max-w-sm sm:text-[13px]">
                     {activeSlide.subtitle}
                   </p>
                   <button
@@ -609,14 +609,14 @@ export default function HealthKits() {
                       else resetFilters();
                       window.setTimeout(scrollToKits, 0);
                     }}
-                    className="mt-3 inline-flex h-8 items-center gap-1 rounded-full bg-white px-3.5 text-[11.5px] font-bold text-primary shadow-sm"
+                    className="mt-3 inline-flex h-8 items-center gap-1 rounded-full bg-white px-3.5 text-[11.5px] font-bold text-primary shadow-sm sm:h-9 sm:px-4 sm:text-xs"
                   >
                     {activeSlide.cta}
                     <ChevronRight className="size-3.5" strokeWidth={2.6} />
                   </button>
                 </div>
 
-                <div className="h-[84px] w-[62px] shrink-0 overflow-hidden rounded-xl border border-white/40 bg-white/95 p-1.5">
+                <div className="h-[88px] w-[66px] shrink-0 overflow-hidden rounded-xl border border-white/40 bg-white/95 p-1.5 sm:h-[128px] sm:w-[96px] sm:p-2">
                   <KitImage src={activeSlide.image} alt="" />
                 </div>
               </div>
@@ -696,10 +696,7 @@ export default function HealthKits() {
                 Kit concerns will appear here as soon as they are published.
               </p>
             ) : (
-              <div
-                className="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
-                style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-              >
+              <div className="mt-3 grid grid-cols-5 gap-x-2 gap-y-4 sm:flex sm:flex-wrap sm:justify-between sm:gap-x-4">
                 {categories.map((category: any) => {
                   const active = selectedCategory === category.slug;
                   const Icon = concernIcon(category.slug, category.name);
@@ -709,10 +706,10 @@ export default function HealthKits() {
                       type="button"
                       onClick={() => selectCategory(active ? "" : category.slug)}
                       aria-pressed={active}
-                      className="flex w-[64px] shrink-0 flex-col items-center gap-1.5"
+                      className="flex min-w-0 flex-col items-center gap-1.5 sm:w-[84px]"
                     >
                       <span
-                        className={`flex size-14 items-center justify-center overflow-hidden rounded-full border transition-colors ${
+                        className={`flex size-14 items-center justify-center overflow-hidden rounded-full border transition-colors sm:size-16 ${
                           active
                             ? "border-primary bg-primary text-white ring-2 ring-primary/20"
                             : "border-primary/15 bg-primary/10 text-primary"
@@ -730,7 +727,7 @@ export default function HealthKits() {
                         )}
                       </span>
                       <span
-                        className={`line-clamp-2 text-center text-[10.5px] leading-tight ${
+                        className={`line-clamp-2 min-h-[2.5em] text-center text-[10.5px] leading-tight sm:min-h-0 sm:text-[11.5px] ${
                           active ? "font-semibold" : "font-medium"
                         }`}
                         style={active ? { color: BRAND } : undefined}
@@ -764,6 +761,7 @@ export default function HealthKits() {
             )}
 
             <div className="mt-2.5 flex flex-wrap items-center gap-2 pb-1">
+              <div className="flex items-center gap-2">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
@@ -804,7 +802,12 @@ export default function HealthKits() {
                   </span>
                 )}
               </button>
+              </div>
 
+              {/* Quick filters start on their own line on phones (so no chip is
+                  clipped or left alone on a row) and rejoin the toolbar row
+                  from `sm` up, where all of them fit beside Sort and Filter. */}
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:contents">
               <Chip
                 active={maxPrice !== undefined}
                 label="Under ₹999"
@@ -830,6 +833,7 @@ export default function HealthKits() {
                 onClick={() => setInStockOnly((value) => !value)}
                 trailing={inStockOnly ? <X className="size-3" /> : undefined}
               />
+              </div>
             </div>
 
             {visibleKits === undefined ? (
@@ -926,13 +930,30 @@ export default function HealthKits() {
 
       {/* ── Delivery location sheet (real serviceable pincodes) ── */}
       <Sheet open={locationOpen} onOpenChange={setLocationOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl">
-          <div className="pb-2">
-            <h3 className="text-sm font-bold">Deliver to</h3>
-            <p className="mt-1 text-[11.5px] text-muted-foreground">
-              Kalyan Chemist delivers to these areas right now.
-            </p>
-            <div className="mt-3 space-y-2">
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="mx-auto w-full max-h-[85vh] gap-0 rounded-t-2xl p-0 sm:max-w-md"
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-border/60 px-4 py-3.5">
+            <div className="min-w-0">
+              <SheetTitle className="text-sm font-bold text-foreground">Deliver to</SheetTitle>
+              <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                Kalyan Chemist delivers to these areas right now.
+              </p>
+            </div>
+            <SheetClose asChild>
+              <button
+                type="button"
+                aria-label="Close delivery locations"
+                className="-mr-1 flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-4" />
+              </button>
+            </SheetClose>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+            <div className="space-y-2">
               {serviceableAreas.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[11.5px] text-muted-foreground">
                   Delivery areas are not configured yet.
@@ -971,13 +992,18 @@ export default function HealthKits() {
                 })
               )}
             </div>
+          </div>
+          <div
+            className="border-t border-border/60 px-4 pt-3"
+            style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}
+          >
             <button
               type="button"
               onClick={() => {
                 setLocationOpen(false);
                 navigate(isAuthenticated ? "/account/addresses" : "/auth?returnTo=/account/addresses");
               }}
-              className="mt-3 flex w-full items-center justify-center rounded-xl border border-border px-3 py-2.5 text-[12px] font-semibold"
+              className="flex h-10 w-full items-center justify-center rounded-xl border border-border text-[12px] font-semibold"
             >
               Manage saved addresses
             </button>
@@ -987,74 +1013,103 @@ export default function HealthKits() {
 
       {/* ── Filter sheet ── */}
       <Sheet open={filterOpen} onOpenChange={setFilterOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl">
-          <div className="pb-2">
-            <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-sm font-bold">
-                <SlidersHorizontal className="size-4" style={{ color: BRAND }} />
-                Filter kits
-              </h3>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="mx-auto w-full max-h-[85vh] gap-0 rounded-t-2xl p-0 sm:max-w-md"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3.5">
+            <SheetTitle className="flex items-center gap-1.5 text-sm font-bold text-foreground">
+              <SlidersHorizontal className="size-4" style={{ color: BRAND }} />
+              Filter kits
+            </SheetTitle>
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={resetFilters}
-                className="text-[11.5px] font-semibold"
+                disabled={activeFilterCount === 0}
+                className="rounded-full px-2 py-1.5 text-[11.5px] font-semibold transition-opacity disabled:opacity-40"
                 style={{ color: BRAND }}
               >
                 Reset
               </button>
+              <SheetClose asChild>
+                <button
+                  type="button"
+                  aria-label="Close filters"
+                  className="-mr-1 flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-4" />
+                </button>
+              </SheetClose>
             </div>
+          </div>
 
-            <p className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Concern
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Chip active={!selectedCategory} label="All kits" onClick={() => setCategory("")} />
-              {(categories ?? []).map((category: any) => (
-                <Chip
-                  key={category._id}
-                  active={selectedCategory === category.slug}
-                  label={category.name}
-                  onClick={() => setCategory(category.slug)}
-                />
-              ))}
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <div className="space-y-5">
+              <div>
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Concern
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Chip active={!selectedCategory} label="All kits" onClick={() => setCategory("")} />
+                  {(categories ?? []).map((category: any) => (
+                    <Chip
+                      key={category._id}
+                      active={selectedCategory === category.slug}
+                      label={category.name}
+                      onClick={() => setCategory(category.slug)}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Maximum price
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {[undefined, 500, 999, 1500].map((value) => (
+                    <Chip
+                      key={String(value)}
+                      active={maxPrice === value}
+                      label={value === undefined ? "Any price" : `Under ${formatCurrency(value)}`}
+                      onClick={() => setMaxPrice(value)}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Availability
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Chip
+                    active={inStockOnly}
+                    label="In stock only"
+                    onClick={() => setInStockOnly((value) => !value)}
+                  />
+                  {(freeDeliveryMatters || freeDeliveryOnly) && (
+                    <Chip
+                      active={freeDeliveryOnly}
+                      label={`Free delivery (above ${formatCurrency(freeDeliveryThreshold)})`}
+                      onClick={() => setFreeDeliveryOnly((value) => !value)}
+                    />
+                  )}
+                </div>
+              </div>
             </div>
+          </div>
 
-            <p className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Maximum price
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {[undefined, 500, 999, 1500].map((value) => (
-                <Chip
-                  key={String(value)}
-                  active={maxPrice === value}
-                  label={value === undefined ? "Any price" : `Under ${formatCurrency(value)}`}
-                  onClick={() => setMaxPrice(value)}
-                />
-              ))}
-            </div>
-
-            <p className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Availability
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Chip
-                active={inStockOnly}
-                label="In stock only"
-                onClick={() => setInStockOnly((value) => !value)}
-              />
-              {(freeDeliveryMatters || freeDeliveryOnly) && (
-                <Chip
-                  active={freeDeliveryOnly}
-                  label={`Free delivery (above ${formatCurrency(freeDeliveryThreshold)})`}
-                  onClick={() => setFreeDeliveryOnly((value) => !value)}
-                />
-              )}
-            </div>
-
+          <div
+            className="border-t border-border/60 px-4 pt-3"
+            style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}
+          >
             <button
               type="button"
               onClick={() => setFilterOpen(false)}
-              className="mt-5 h-10 w-full rounded-xl gradient-primary text-[12.5px] font-bold text-white"
+              className="h-11 w-full rounded-xl gradient-primary text-[12.5px] font-bold text-white"
             >
               Show {visibleKits?.length ?? 0} {(visibleKits?.length ?? 0) === 1 ? "kit" : "kits"}
             </button>
