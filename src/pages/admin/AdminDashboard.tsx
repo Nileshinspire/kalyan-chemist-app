@@ -117,10 +117,9 @@ export default function AdminDashboard() {
           label: "Today's Delivered",
           value: stats.todayDelivered,
           color: "bg-emerald-500/10 text-emerald-600",
-          // event=delivered applies the day to deliveredAt, not the order date.
-          // No status filter: this is exactly the set counted above, including
-          // orders that were delivered today and refunded afterwards.
-          link: "/admin/orders?range=today&event=delivered",
+          // event=delivered applies the day to deliveredAt, not the order date,
+          // and status=delivered keeps the list identical to the count above.
+          link: "/admin/orders?range=today&status=delivered&event=delivered",
         },
         {
           icon: XCircle,

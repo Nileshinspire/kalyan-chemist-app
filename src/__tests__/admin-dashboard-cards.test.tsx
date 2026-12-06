@@ -85,7 +85,7 @@ describe("admin dashboard summary cards", () => {
     ["Today's Orders", "/admin/orders?range=today"],
     ["Today's Pending", "/admin/orders?range=today&status=pending"],
     ["Today's Processing", "/admin/orders?range=today&status=processing"],
-    ["Today's Delivered", "/admin/orders?range=today&event=delivered"],
+    ["Today's Delivered", "/admin/orders?range=today&status=delivered&event=delivered"],
     ["Today's Cancelled", "/admin/orders?range=today&status=cancelled&event=cancelled"],
     ["Pending Prescriptions", "/admin/prescriptions"],
     ["Total Customers", "/admin/users"],

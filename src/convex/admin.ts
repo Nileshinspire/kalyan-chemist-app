@@ -143,8 +143,15 @@ export const dashboardStats = query({
       const at = statusOccurredAt(o, status);
       return at !== null && at >= todayStart && at < todayEnd;
     };
-    const todayDelivered = allOrders.filter((o) => occurredToday(o, "delivered")).length;
-    const todayCancelled = allOrders.filter((o) => occurredToday(o, "cancelled")).length;
+    // The card and the filtered Orders report must show the same set, so these
+    // two counts also require the order to still be in that status. That keeps
+    // "delivered today, refunded afterwards" out of both the card and the list.
+    const todayDelivered = allOrders.filter(
+      (o) => o.status === "delivered" && occurredToday(o, "delivered")
+    ).length;
+    const todayCancelled = allOrders.filter(
+      (o) => o.status === "cancelled" && occurredToday(o, "cancelled")
+    ).length;
 
     const totalRevenue = allOrders
       .filter((o) => o.status !== "cancelled")
