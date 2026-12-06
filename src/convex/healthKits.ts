@@ -15,6 +15,7 @@ const sortValidator = v.optional(
     v.literal("price_high"),
     v.literal("newest"),
     v.literal("discount"),
+    v.literal("top_rated"),
   ),
 );
 
@@ -141,7 +142,27 @@ export const list = query({
         ),
     );
 
-    let filtered = rows.filter((kit) => {
+    // Real review data from the existing `reviews` table, so kit cards can show
+    // the same rating the detail page shows. Kits without reviews report 0 / 0
+    // and the card simply omits the badge — nothing is invented.
+    const rated = await Promise.all(
+      rows.map(async (kit) => {
+        const reviews = await ctx.db
+          .query("reviews")
+          .withIndex("by_product", (q) => q.eq("productId", kit._id))
+          .collect();
+        const reviewCount = reviews.length;
+        const rating =
+          reviewCount === 0
+            ? 0
+            : Math.round(
+                (reviews.reduce((sum, review) => sum + review.rating, 0) / reviewCount) * 10,
+              ) / 10;
+        return { ...kit, rating, reviewCount };
+      }),
+    );
+
+    let filtered = rated.filter((kit) => {
       if (args.maxPrice !== undefined && kit.sellingPrice > args.maxPrice) return false;
       if (args.inStockOnly && !kit.available) return false;
       if (!search) return true;
@@ -162,6 +183,8 @@ export const list = query({
           return b.discountPercent - a.discountPercent;
         case "newest":
           return b.createdAt - a.createdAt;
+        case "top_rated":
+          return b.rating - a.rating || b.reviewCount - a.reviewCount;
         case "featured":
         default:
           return Number(b.available) - Number(a.available) || b.createdAt - a.createdAt;

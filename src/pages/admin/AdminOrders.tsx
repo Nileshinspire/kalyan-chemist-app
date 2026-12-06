@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
+import { useSearchParams } from "react-router";
 import { api } from "@/convex/_generated/api";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +45,11 @@ import {
   UserPlus,
   Radio,
   MessageCircle,
+  CalendarDays,
+  CalendarRange,
+  RotateCcw,
+  TrendingUp,
+  BarChart3,
 } from "lucide-react";
 import {
   ADMIN_WHATSAPP_TEMPLATES,
@@ -55,6 +61,36 @@ import { formatCurrency, getStatusColor } from "@/lib/auth-utils";
 import { getOrderStatusLabel } from "@/convex/orderWorkflowCore";
 import { toast } from "sonner";
 import { geocodeAddress } from "@/lib/geocode";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as ChartTooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
+import {
+  DATE_RANGE_PRESETS,
+  buildDayBuckets,
+  buildTrendBuckets,
+  formatRangeLabel,
+  istDateKey,
+  isDateRangePreset,
+  isReportEvent,
+  orderEventTimestamp,
+  previousRange,
+  resolveDateRange,
+  startOfISTDay,
+  summarizeOrders,
+  type DateRange,
+  type DateRangePreset,
+  type ReportEvent,
+  type TrendGranularity,
+} from "@/lib/orderDateRange";
 
 // ── DeliveryMap: shows a map from stored coords, or geocodes the address text on the fly ──
 export function DeliveryMap({
@@ -184,9 +220,79 @@ const STATUS_OPTIONS = [
   "out_for_delivery", "delivered", "cancelled", "refund_initiated", "refunded",
 ];
 
+/** Statuses that always get their own summary card on this page. */
+const PRIMARY_STATUSES = ["pending", "confirmed", "processing", "delivered", "cancelled"];
+
+/**
+ * Pick the reporting period out of the URL so dashboard cards can deep-link
+ * straight into a filtered view (`?range=today`, `?status=pending`, ...).
+ */
+function readRangeState(searchParams: URLSearchParams) {
+  const day = searchParams.get("date") ?? "";
+  const from = searchParams.get("from") ?? day;
+  const to = searchParams.get("to") ?? day;
+  const rangeParam = searchParams.get("range");
+  const preset: DateRangePreset = isDateRangePreset(rangeParam)
+    ? rangeParam
+    : from || to
+      ? "custom"
+      : "all";
+  const status = searchParams.get("status");
+  const eventParam = searchParams.get("event");
+  return {
+    preset,
+    from,
+    to,
+    status: status && STATUS_OPTIONS.includes(status) ? status : "all",
+    // Which stored timestamp the period applies to. `created` (the default)
+    // means "orders placed in this period"; `delivered` / `cancelled` mean
+    // "orders whose delivery/cancellation event falls in this period".
+    event: (isReportEvent(eventParam) ? eventParam : "created") as ReportEvent,
+  };
+}
+
+/** Zeroed summary, used until the backend report arrives. */
+const EMPTY_SUMMARY = {
+  totalOrders: 0,
+  salesOrders: 0,
+  revenue: 0,
+  averageOrderValue: 0,
+  counts: {} as Record<string, number>,
+};
+
+/** Revenue-trend granularities offered by the report charts. */
+const TREND_GRANULARITIES: { value: TrendGranularity; label: string }[] = [
+  { value: "day", label: "Daily" },
+  { value: "week", label: "Weekly" },
+  { value: "month", label: "Monthly" },
+];
+
+/** Order creation time in IST, e.g. "04 Dec, 03:20 pm". */
+function formatOrderDateTime(ms: number) {
+  return new Date(ms).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function AdminOrders() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The URL is the single source of truth for the reporting period and the
+  // status filter. Dashboard cards deep-link into `/admin/orders?range=today`,
+  // and because these values are *derived* from that URL on every render (not
+  // sampled once at mount), the filtered view cannot fall back to all-time
+  // data — not on a fresh navigation, a reload, or the browser's back button.
+  const {
+    preset: rangePreset,
+    from: customFrom,
+    to: customTo,
+    status: filterStatus,
+    event: reportEvent,
+  } = readRangeState(searchParams);
   const [search, setSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [showDetail, setShowDetail] = useState(false);
   const [assigning, setAssigning] = useState(false);
@@ -203,7 +309,6 @@ export default function AdminOrders() {
   const [courierAwb, setCourierAwb] = useState("");
   const [courierTrackingUrl, setCourierTrackingUrl] = useState("");
 
-  const orders = useQuery(api.admin.listOrders);
   const orderDetail = useQuery(
     api.admin.getOrderById,
     selectedOrder ? { orderId: selectedOrder._id } : "skip"
@@ -222,15 +327,233 @@ export default function AdminOrders() {
   const assignDelivery = useMutation(api.deliveryAdmin.assignOrder);
   const createDeliveryBoy = useAction(api.deliveryAdmin.createDeliveryBoy);
 
-  const filteredOrders = orders?.filter((o: any) => {
-    const matchesSearch =
-      !search ||
-      o.invoiceNumber?.toLowerCase().includes(search.toLowerCase()) ||
-      o.userName?.toLowerCase().includes(search.toLowerCase()) ||
-      o._id.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = filterStatus === "all" || o.status === filterStatus || (filterStatus === "processing" && o.status === "confirmed");
-    return matchesSearch && matchesStatus;
-  });
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  // ── Reporting period ──
+  // The selected period is resolved to explicit IST epoch bounds and sent to
+  // the backend, which filters orders by `createdAt` through its date index.
+  // A "Today" view therefore receives today's rows only — there is no
+  // unfiltered payload for the page to fall back to. `allTime` is a separate
+  // summary returned alongside, so lifetime figures are never mixed into the
+  // period above. Nothing is counted twice: each order has exactly one bucket
+  // day (its createdAt, in IST) and belongs to exactly one period.
+  const range = useMemo(
+    () => resolveDateRange(rangePreset, Date.now(), customFrom, customTo),
+    [rangePreset, customFrom, customTo],
+  );
+  // Comparison window: the equal-length period immediately before this one.
+  // Resolved to the same IST boundaries and summarised by the backend.
+  const prevRange = useMemo(() => previousRange(range), [range]);
+  // The status filter is part of the backend request, so the list, the summary
+  // cards, the charts and the comparison strip are all computed from the same
+  // status-scoped rows. A "Pending" report therefore shows pending figures —
+  // it is not the whole period's totals with some rows hidden in the browser.
+  const reportArgs = useMemo(
+    () => ({
+      ...(range
+        ? {
+            from: range.start,
+            to: range.end,
+            previousFrom: prevRange?.start,
+            previousTo: prevRange?.end,
+          }
+        : {}),
+      ...(filterStatus === "all" ? {} : { status: filterStatus }),
+      ...(reportEvent === "created" ? {} : { event: reportEvent }),
+    }),
+    [range, prevRange, filterStatus, reportEvent],
+  );
+  const report = useQuery(api.admin.reportOrders, reportArgs);
+  const periodOrders = useMemo<any[]>(
+    () => (report ? [...report.orders] : []),
+    [report],
+  );
+  const periodStats = report?.summary ?? EMPTY_SUMMARY;
+  const allTimeStats = report?.allTime ?? EMPTY_SUMMARY;
+  const previousStats = report?.previous ?? null;
+  const revenueChange =
+    previousStats && previousStats.revenue > 0
+      ? ((periodStats.revenue - previousStats.revenue) / previousStats.revenue) * 100
+      : null;
+
+  // Charts bucket each order by the same timestamp as the report, so a
+  // "delivered today" chart plots today's deliveries even when the order itself
+  // was placed days earlier.
+  const timestampOf = useMemo(
+    () => (order: any) => orderEventTimestamp(order, reportEvent) ?? order.createdAt,
+    [reportEvent],
+  );
+
+  const chartRange = useMemo<DateRange | null>(() => {
+    if (range) return range;
+    if (periodOrders.length === 0) return null;
+    const earliest = periodOrders.reduce(
+      (min, order) => Math.min(min, timestampOf(order)),
+      Number.POSITIVE_INFINITY,
+    );
+    return {
+      start: startOfISTDay(earliest),
+      end: startOfISTDay(Date.now()) + 24 * 60 * 60 * 1000,
+    };
+  }, [range, periodOrders, timestampOf]);
+
+  const dayBuckets = useMemo(
+    () => (chartRange ? buildDayBuckets(chartRange, periodOrders, 366, timestampOf) : []),
+    [chartRange, periodOrders, timestampOf],
+  );
+  const [trendGranularity, setTrendGranularity] = useState<TrendGranularity>("day");
+  const trendBuckets = useMemo(
+    () =>
+      chartRange
+        ? buildTrendBuckets(chartRange, periodOrders, trendGranularity, 200, timestampOf)
+        : [],
+    [chartRange, periodOrders, trendGranularity, timestampOf],
+  );
+  const granularityLabel =
+    trendGranularity === "day" ? "days" : trendGranularity === "week" ? "weeks" : "months";
+
+  const filteredOrders = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return periodOrders.filter((o: any) => {
+      const matchesSearch =
+        !term ||
+        o.invoiceNumber?.toLowerCase().includes(term) ||
+        o.userName?.toLowerCase().includes(term) ||
+        o._id.toLowerCase().includes(term);
+      const matchesStatus = filterStatus === "all" || o.status === filterStatus;
+      return matchesSearch && matchesStatus;
+    });
+  }, [periodOrders, search, filterStatus]);
+
+  const rangeLabel = useMemo(() => {
+    if (!range) {
+      if (reportEvent === "delivered") return "All time · every delivered order";
+      if (reportEvent === "cancelled") return "All time · every cancelled order";
+      return "All time · complete order history";
+    }
+    const presetLabel =
+      rangePreset === "custom"
+        ? "Custom range"
+        : DATE_RANGE_PRESETS.find((preset) => preset.value === rangePreset)?.label ??
+          "Selected range";
+    const base = `${presetLabel} · ${formatRangeLabel(range)}`;
+    if (reportEvent === "delivered") return `${base} · by delivery date`;
+    if (reportEvent === "cancelled") return `${base} · by cancellation date`;
+    return base;
+  }, [range, rangePreset, reportEvent]);
+
+  const otherStatusCounts = useMemo(
+    () => Object.entries(periodStats.counts).filter(([status]) => !PRIMARY_STATUSES.includes(status)),
+    [periodStats],
+  );
+
+  const periodCards: { label: string; value: string | number; color: string; status: string | null }[] = [
+    { label: "Orders", value: periodStats.totalOrders, color: "text-foreground", status: "all" },
+    { label: "Sales", value: formatCurrency(periodStats.revenue), color: "text-primary", status: null },
+    { label: "Avg Order", value: formatCurrency(periodStats.averageOrderValue), color: "text-foreground", status: null },
+    { label: "Pending", value: periodStats.counts.pending ?? 0, color: "text-yellow-600", status: "pending" },
+    { label: "Processing", value: periodStats.counts.processing ?? 0, color: "text-purple-600", status: "processing" },
+    { label: "Confirmed", value: periodStats.counts.confirmed ?? 0, color: "text-blue-600", status: "confirmed" },
+    { label: "Delivered", value: periodStats.counts.delivered ?? 0, color: "text-green-600", status: "delivered" },
+    { label: "Cancelled", value: periodStats.counts.cancelled ?? 0, color: "text-red-600", status: "cancelled" },
+    { label: "Refunded", value: periodStats.counts.refunded ?? 0, color: "text-orange-600", status: "refunded" },
+  ];
+
+  const allTimeCards: { label: string; value: string | number; color: string; status: string | null }[] = [
+    { label: "All-Time Sales", value: formatCurrency(allTimeStats.revenue), color: "text-primary", status: null },
+    { label: "All-Time Orders", value: allTimeStats.totalOrders, color: "text-foreground", status: "all" },
+    { label: "All-Time Pending", value: allTimeStats.counts.pending ?? 0, color: "text-yellow-600", status: "pending" },
+    { label: "All-Time Processing", value: allTimeStats.counts.processing ?? 0, color: "text-purple-600", status: "processing" },
+    { label: "All-Time Confirmed", value: allTimeStats.counts.confirmed ?? 0, color: "text-blue-600", status: "confirmed" },
+    { label: "All-Time Delivered", value: allTimeStats.counts.delivered ?? 0, color: "text-green-600", status: "delivered" },
+    { label: "All-Time Cancelled", value: allTimeStats.counts.cancelled ?? 0, color: "text-red-600", status: "cancelled" },
+    { label: "All-Time Refunded", value: allTimeStats.counts.refunded ?? 0, color: "text-orange-600", status: "refunded" },
+  ];
+
+  /**
+   * Write the visible filters into the URL, which is what the page renders
+   * from. Changing a filter therefore changes the query the backend receives,
+   * and the resulting view is reloadable and shareable.
+   */
+  const updateQuery = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === null || value === "") next.delete(key);
+      else next.set(key, value);
+    }
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  const selectPreset = (preset: DateRangePreset) => {
+    if (preset === "custom") {
+      const from = customFrom || istDateKey(Date.now());
+      updateQuery({ range: "custom", from, to: customTo || from });
+      return;
+    }
+    // No `range` param at all means the complete all-time history.
+    updateQuery({
+      range: preset === "all" ? null : preset,
+      from: null,
+      to: null,
+      date: null,
+    });
+  };
+
+  /** Open one IST calendar day's orders (chart bar or daily report row). */
+  const showDay = (dateKey: string) => {
+    updateQuery({ range: "custom", from: dateKey, to: dateKey, status: null });
+    requestAnimationFrame(() => {
+      listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  /** Open the days behind a trend bar (a day, an IST week or an IST month). */
+  const showPeriod = (start: number, end: number) => {
+    updateQuery({
+      range: "custom",
+      from: istDateKey(start),
+      to: istDateKey(end - 1),
+      status: null,
+    });
+    requestAnimationFrame(() => {
+      listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  // Status cards describe orders PLACED in the period with that status, so
+  // clicking one drops a delivery/cancellation-date basis (the period stays).
+  const toggleStatus = (status: string) => {
+    updateQuery({
+      status: filterStatus === status ? null : status,
+      event: null,
+    });
+  };
+
+  const showAllTimeStatus = (status: string) => {
+    updateQuery({
+      range: null,
+      from: null,
+      to: null,
+      event: null,
+      status: rangePreset === "all" && filterStatus === status ? null : status,
+    });
+  };
+
+  const resetFilters = () => {
+    setSearch("");
+    updateQuery({ range: null, from: null, to: null, status: null, date: null, event: null });
+  };
+
+  const handleChartClick = (state: any) => {
+    const payload = state?.activePayload?.[0]?.payload;
+    if (typeof payload?.start === "number" && typeof payload?.end === "number") {
+      showPeriod(payload.start, payload.end);
+    } else if (payload?.dateKey) {
+      showDay(payload.dateKey);
+    }
+  };
 
   const notifyCustomer = (newStatus: string) => {
     if (!orderDetail) return;
@@ -353,53 +676,474 @@ export default function AdminOrders() {
     }
   };
 
-  // Stats
-  const stats = {
-    total: orders?.length || 0,
-    pending: orders?.filter((o: any) => o.status === "pending").length || 0,
-    processing: orders?.filter((o: any) => o.status === "processing" || o.status === "confirmed").length || 0,
-    delivered: orders?.filter((o: any) => o.status === "delivered").length || 0,
-    revenue: orders?.filter((o: any) => o.status !== "cancelled").reduce((s: number, o: any) => s + o.totalAmount, 0) || 0,
-  };
-
   return (
     <AdminLayout>
       <div className="space-y-6">
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Orders</h1>
-          <p className="text-sm text-muted-foreground">Manage customer orders and track deliveries</p>
+          <p className="text-sm text-muted-foreground">
+            Manage customer orders and track deliveries · dates and times in IST
+          </p>
         </motion.div>
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          {([
-            { label: "Total", value: stats.total, color: "text-foreground", status: "all" },
-            { label: "Pending", value: stats.pending, color: "text-yellow-600", status: "pending" },
-            { label: "Processing", value: stats.processing, color: "text-blue-600", status: "processing" },
-            { label: "Delivered", value: stats.delivered, color: "text-green-600", status: "delivered" },
-            { label: "Revenue", value: formatCurrency(stats.revenue), color: "text-primary", status: null },
-          ] as const).map((stat) => (
-            <div
-              key={stat.label}
-              className={`p-3 rounded-xl border transition-all ${
-                stat.status === null
-                  ? "bg-muted/30 border-border/40"
-                  : filterStatus === stat.status
-                    ? "bg-primary/[0.08] border-primary/40 ring-1 ring-primary/20 cursor-pointer"
-                    : "bg-muted/30 border-border/40 hover:bg-muted/50 hover:border-border/60 cursor-pointer"
-              }`
-              }
-              onClick={() => {
-                if (stat.status !== null) setFilterStatus(stat.status);
-              }}
-            >
-              <p className={`text-lg font-bold ${stat.color}`}>{stat.value}</p>
-              <p className="text-xs text-muted-foreground">{stat.label}</p>
+        {/* Reporting period */}
+        <Card className="border-border/60 rounded-2xl">
+          <CardContent className="p-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <CalendarDays className="size-3.5" /> Period
+              </span>
+              {DATE_RANGE_PRESETS.map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  aria-pressed={rangePreset === preset.value}
+                  onClick={() => selectPreset(preset.value)}
+                  className={`h-7 rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+                    rangePreset === preset.value
+                      ? "border-primary/40 bg-primary text-primary-foreground"
+                      : "border-border/60 bg-background text-muted-foreground hover:border-primary/30 hover:text-foreground"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-pressed={rangePreset === "custom"}
+                onClick={() => selectPreset("custom")}
+                className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+                  rangePreset === "custom"
+                    ? "border-primary/40 bg-primary text-primary-foreground"
+                    : "border-border/60 bg-background text-muted-foreground hover:border-primary/30 hover:text-foreground"
+                }`}
+              >
+                <CalendarRange className="size-3" /> Custom
+              </button>
             </div>
-          ))}
+
+            {rangePreset === "custom" && (
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="orders-from" className="text-[11px] text-muted-foreground">
+                    From
+                  </Label>
+                  <Input
+                    id="orders-from"
+                    type="date"
+                    value={customFrom}
+                    max={customTo || undefined}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      updateQuery({
+                        range: "custom",
+                        from: value,
+                        to: customTo || value,
+                      });
+                    }}
+                    className="h-8 w-[145px] text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="orders-to" className="text-[11px] text-muted-foreground">
+                    To
+                  </Label>
+                  <Input
+                    id="orders-to"
+                    type="date"
+                    value={customTo}
+                    min={customFrom || undefined}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      updateQuery({
+                        range: "custom",
+                        from: customFrom || value,
+                        to: value,
+                      });
+                    }}
+                    className="h-8 w-[145px] text-xs"
+                  />
+                </div>
+                <p className="pb-1.5 text-[11px] text-muted-foreground">
+                  Both days are included in full (IST).
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-primary/10 bg-primary/[0.04] px-3 py-2">
+              <CalendarDays className="size-3.5 text-primary" />
+              <p className="text-xs font-semibold text-foreground" data-testid="orders-range-label">
+                {filterStatus === "all"
+                  ? rangeLabel
+                  : `${STATUS_LABELS[filterStatus] ?? filterStatus} · ${range ? rangeLabel : "All time"}`}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                · {periodStats.totalOrders} {periodStats.totalOrders === 1 ? "order" : "orders"} ·{" "}
+                {formatCurrency(periodStats.revenue)} sales
+              </p>
+              {(range || filterStatus !== "all" || search || reportEvent !== "created") && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto h-7 gap-1 px-2 text-[11px] text-primary"
+                  onClick={resetFilters}
+                >
+                  <RotateCcw className="size-3" /> Reset filters
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Summary for the selected period */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
+          {periodCards.map((stat) => {
+            const interactive = stat.status !== null;
+            const active = interactive && filterStatus === stat.status;
+            const body = (
+              <>
+                <p className={`text-lg font-bold ${stat.color}`}>{stat.value}</p>
+                <p className="text-xs text-muted-foreground truncate">{stat.label}</p>
+              </>
+            );
+            const className = `p-3 rounded-xl border text-left transition-all ${
+              active
+                ? "bg-primary/[0.08] border-primary/40 ring-1 ring-primary/20"
+                : "bg-muted/30 border-border/40 hover:bg-muted/50 hover:border-border/60"
+            }`;
+            return interactive ? (
+              <button
+                key={stat.label}
+                type="button"
+                aria-pressed={active}
+                onClick={() => toggleStatus(stat.status as string)}
+                className={`${className} cursor-pointer`}
+              >
+                {body}
+              </button>
+            ) : (
+              <div key={stat.label} className={className}>
+                {body}
+              </div>
+            );
+          })}
         </div>
 
-        {/* Filters */}
+        {/* Comparison with the previous equivalent period (backend aggregate) */}
+        {range && prevRange && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border/50 bg-muted/20 px-3 py-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              vs previous period
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              {formatRangeLabel(prevRange)}
+            </span>
+            {previousStats && previousStats.totalOrders > 0 ? (
+              <>
+                <span
+                  className={`text-[11px] font-semibold ${
+                    revenueChange === null
+                      ? "text-muted-foreground"
+                      : revenueChange >= 0
+                        ? "text-green-600"
+                        : "text-red-600"
+                  }`}
+                >
+                  {revenueChange === null
+                    ? "sales —"
+                    : `sales ${revenueChange >= 0 ? "+" : "-"}${Math.abs(revenueChange).toFixed(1)}%`}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {formatCurrency(previousStats.revenue)} → {formatCurrency(periodStats.revenue)}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  orders {periodStats.totalOrders - previousStats.totalOrders >= 0 ? "+" : "-"}
+                  {Math.abs(periodStats.totalOrders - previousStats.totalOrders)} (
+                  {previousStats.totalOrders} → {periodStats.totalOrders})
+                </span>
+              </>
+            ) : (
+              <span className="text-[11px] text-muted-foreground">
+                No orders in the previous equivalent period
+              </span>
+            )}
+          </div>
+        )}
+
+        {otherStatusCounts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              Other statuses in this period:
+            </span>
+            {otherStatusCounts.map(([status, count]) => (
+              <button
+                key={status}
+                type="button"
+                onClick={() => toggleStatus(status)}
+                aria-pressed={filterStatus === status}
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium capitalize transition-colors ${
+                  filterStatus === status
+                    ? "border-primary/40 bg-primary/10 text-primary"
+                    : "border-border/60 bg-muted/30 text-muted-foreground hover:border-primary/30"
+                }`}
+              >
+                {STATUS_LABELS[status] ?? status} · {count}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Daily charts — clicking a bar opens that day's orders */}
+        {dayBuckets.length > 0 && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="border-border/60 rounded-2xl">
+              <CardHeader className="pb-3">
+                <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
+                  <span className="flex items-center gap-2">
+                    <TrendingUp className="size-4 text-primary" /> Revenue trend
+                  </span>
+                  <span className="flex items-center gap-0.5 rounded-full border border-border/60 bg-muted/30 p-0.5">
+                    {TREND_GRANULARITIES.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={trendGranularity === option.value}
+                        onClick={() => setTrendGranularity(option.value)}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                          trendGranularity === option.value
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </span>
+                </CardTitle>
+                <p className="text-[11px] font-normal text-muted-foreground">
+                  {formatCurrency(periodStats.revenue)} over {trendBuckets.length}{" "}
+                  {granularityLabel} · tap a bar to open that period
+                </p>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <ResponsiveContainer width="100%" height={210}>
+                  <BarChart data={trendBuckets} margin={{ top: 5, right: 5, left: 0, bottom: 5 }} onClick={handleChartClick}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#9ca3af" }} interval="preserveStartEnd" />
+                    <YAxis tick={{ fontSize: 10, fill: "#9ca3af" }} tickFormatter={(value) => `₹${value >= 1000 ? `${(value / 1000).toFixed(0)}k` : value}`} />
+                    <ChartTooltip
+                      contentStyle={{ borderRadius: 8, border: "1px solid #e5e7eb", fontSize: 12 }}
+                      formatter={(value: number) => [formatCurrency(value), "Sales"]}
+                    />
+                    <Bar dataKey="revenue" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} className="cursor-pointer" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/60 rounded-2xl">
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center justify-between gap-2 text-sm font-bold">
+                  <span className="flex items-center gap-2">
+                    <BarChart3 className="size-4 text-primary" /> Orders per day
+                  </span>
+                  <span className="text-[10px] font-normal text-muted-foreground">
+                    Tap a bar to open that day
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <ResponsiveContainer width="100%" height={210}>
+                  <BarChart data={dayBuckets} margin={{ top: 5, right: 5, left: 0, bottom: 5 }} onClick={handleChartClick}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#9ca3af" }} interval="preserveStartEnd" />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: "#9ca3af" }} />
+                    <ChartTooltip
+                      contentStyle={{ borderRadius: 8, border: "1px solid #e5e7eb", fontSize: 12 }}
+                      formatter={(value: number) => [value, "Orders"]}
+                    />
+                    <Bar dataKey="orderCount" fill="#3b82f6" radius={[4, 4, 0, 0]} className="cursor-pointer" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* Order status breakdown for the selected period */}
+        {periodStats.totalOrders > 0 && (
+          <Card className="border-border/60 rounded-2xl">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-sm font-bold">
+                <BarChart3 className="size-4 text-primary" /> Order Status
+              </CardTitle>
+              <p className="text-[11px] text-muted-foreground">
+                {periodStats.totalOrders} orders in this period · {formatCurrency(periodStats.revenue)} sales
+              </p>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <ResponsiveContainer width="100%" height={220}>
+                <PieChart>
+                  <Pie
+                    data={Object.entries(periodStats.counts).map(([status, count]) => ({
+                      name: STATUS_LABELS[status] || status,
+                      value: count,
+                    }))}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={50}
+                    outerRadius={80}
+                    paddingAngle={3}
+                    dataKey="value"
+                    label={({ name, value }) => `${name} ${value}`}
+                  >
+                    {Object.entries(periodStats.counts).map((_, i) => (
+                      <Cell
+                        key={i}
+                        fill={[
+                          "#eab308",
+                          "#3b82f6",
+                          "#3b82f6",
+                          "#a855f7",
+                          "#22c55e",
+                          "#ef4444",
+                          "#9ca3af",
+                          "#f97316",
+                          "#14b8a6",
+                        ][i % 9]}
+                      />
+                    ))}
+                  </Pie>
+                  <ChartTooltip
+                    contentStyle={{ borderRadius: 8, border: "1px solid #e5e7eb", fontSize: 12 }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Daily sales report for the selected period */}
+        {dayBuckets.length > 0 && (
+          <Card className="border-border/60 rounded-2xl">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-sm font-bold">
+                <CalendarRange className="size-4 text-primary" /> Daily sales report
+              </CardTitle>
+              <p className="text-[11px] text-muted-foreground">
+                Total sales {formatCurrency(periodStats.revenue)} ·{" "}
+                {periodStats.totalOrders} orders · average order value{" "}
+                {formatCurrency(periodStats.averageOrderValue)}
+              </p>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border/60 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                      <th className="py-2 pr-3 font-semibold">Date</th>
+                      <th className="py-2 pr-3 text-right font-semibold">Orders</th>
+                      <th className="py-2 pr-3 text-right font-semibold">Sales</th>
+                      <th className="py-2 pr-3 text-right font-semibold">Pending</th>
+                      <th className="py-2 pr-3 text-right font-semibold">Delivered</th>
+                      <th className="py-2 pr-3 text-right font-semibold">Cancelled</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...dayBuckets]
+                      .reverse()
+                      .slice(0, 60)
+                      .map((bucket) => {
+                        const bucketStats = summarizeOrders(bucket.orders);
+                        return (
+                          <tr
+                            key={bucket.dateKey}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => showDay(bucket.dateKey)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                showDay(bucket.dateKey);
+                              }
+                            }}
+                            className="cursor-pointer border-b border-border/40 transition-colors last:border-0 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
+                          >
+                            <td className="py-2 pr-3 font-medium">{bucket.label}</td>
+                            <td className="py-2 pr-3 text-right">{bucketStats.totalOrders}</td>
+                            <td className="py-2 pr-3 text-right">{formatCurrency(bucketStats.revenue)}</td>
+                            <td className="py-2 pr-3 text-right">{bucketStats.counts.pending ?? 0}</td>
+                            <td className="py-2 pr-3 text-right">{bucketStats.counts.delivered ?? 0}</td>
+                            <td className="py-2 pr-3 text-right">{bucketStats.counts.cancelled ?? 0}</td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+              {dayBuckets.length > 60 && (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Showing the latest 60 days of this period. Pick a shorter period to see older days.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Lifetime totals belong to the unfiltered All Time view only.
+            They used to render underneath every filtered report, and because
+            that card is a full row of large lifetime figures sitting directly
+            above the order list, a "Today" report read as all-time data
+            (₹17,670 / 63 orders instead of today's orders) and a "Pending"
+            view showed the whole history's totals next to a pending-only list. */}
+        {!range && filterStatus === "all" && reportEvent === "created" && (
+        <Card className="border-border/60 rounded-2xl">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-sm font-bold">
+              <TrendingUp className="size-4 text-primary" /> All-Time Business Overview
+            </CardTitle>
+            <p className="text-[11px] text-muted-foreground">
+              Complete history — every order ever placed, independent of the period selected above.
+            </p>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
+              {allTimeCards.map((stat) => {
+                const interactive = stat.status !== null && stat.label !== "All-Time Orders";
+                const active = interactive && rangePreset === "all" && filterStatus === stat.status;
+                const body = (
+                  <>
+                    <p className={`text-base font-bold ${stat.color}`}>{stat.value}</p>
+                    <p className="text-[11px] text-muted-foreground">{stat.label}</p>
+                  </>
+                );
+                const className = `rounded-xl border p-3 text-left transition-all ${
+                  active
+                    ? "bg-primary/[0.08] border-primary/40 ring-1 ring-primary/20"
+                    : "bg-muted/30 border-border/40 hover:bg-muted/50 hover:border-border/60"
+                }`;
+                return interactive ? (
+                  <button
+                    key={stat.label}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => showAllTimeStatus(stat.status as string)}
+                    className={`${className} cursor-pointer`}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div key={stat.label} className={className}>
+                    {body}
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+        )}
+
+        {/* Search & status filters */}
         <div className="flex items-center gap-3 flex-wrap">
           <div className="relative flex-1 min-w-[200px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
@@ -410,7 +1154,12 @@ export default function AdminOrders() {
               className="pl-9"
             />
           </div>
-          <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <Select
+            value={filterStatus}
+            onValueChange={(value) =>
+              updateQuery({ status: value === "all" ? null : value })
+            }
+          >
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="All Statuses" />
             </SelectTrigger>
@@ -424,17 +1173,30 @@ export default function AdminOrders() {
         </div>
 
         {/* Orders Table */}
-        {orders === undefined ? (
+        <div ref={listRef} />
+        {report === undefined ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="size-6 animate-spin text-muted-foreground" />
           </div>
-        ) : !filteredOrders || filteredOrders.length === 0 ? (
+        ) : filteredOrders.length === 0 ? (
           <Card className="border-border/60">
             <CardContent className="py-16 text-center">
               <ClipboardList className="size-12 text-muted-foreground/30 mx-auto mb-4" />
               <h3 className="text-lg font-semibold text-foreground mb-1">No orders found</h3>
               <p className="text-sm text-muted-foreground">
-                {search || filterStatus !== "all" ? "Try adjusting your filters" : "Orders will appear here once customers start placing them"}
+                {search
+                  ? "Try adjusting your filters"
+                  : filterStatus !== "all"
+                    ? `No ${(STATUS_LABELS[filterStatus] ?? filterStatus).toLowerCase()} orders ${range ? "in this period" : "in the order history"}.`
+                    : range
+                      ? reportEvent === "delivered"
+                        ? "No orders were delivered in this period."
+                        : reportEvent === "cancelled"
+                          ? "No orders were cancelled in this period."
+                          : rangePreset === "today"
+                            ? "No orders were placed today."
+                            : "No orders were placed in this period."
+                      : "Orders will appear here once customers start placing them."}
               </p>
             </CardContent>
           </Card>
@@ -464,10 +1226,23 @@ export default function AdminOrders() {
                       <div>
                         <p className="text-xs text-muted-foreground">Amount</p>
                         <p className="text-sm font-semibold">{formatCurrency(order.totalAmount)}</p>
+                        <p className="text-[10px] capitalize text-muted-foreground">
+                          Payment: {order.paymentStatus ?? "pending"}
+                        </p>
                       </div>
                       <div>
-                        <p className="text-xs text-muted-foreground">Date</p>
-                        <p className="text-sm">{new Date(order.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</p>
+                        <p className="text-xs text-muted-foreground">Order date &amp; time</p>
+                        <p className="text-sm">{formatOrderDateTime(order.createdAt)}</p>
+                        <p className="text-[10px] text-muted-foreground">IST</p>
+                        {reportEvent !== "created" && (
+                          <p className="text-[10px] text-muted-foreground">
+                            {reportEvent === "delivered" ? "Delivered" : "Cancelled"}{" "}
+                            {orderEventTimestamp(order, reportEvent) !== null
+                              ? formatOrderDateTime(orderEventTimestamp(order, reportEvent)!)
+                              : "—"}{" "}
+                            IST
+                          </p>
+                        )}
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-1 shrink-0">
