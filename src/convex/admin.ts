@@ -1,6 +1,6 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { query, mutation } from "./_generated/server";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { v } from "convex/values";
 import { handleOrderStatusChange } from "./referralWallet";
 import { couponStatus } from "./couponLogic";
@@ -857,7 +857,7 @@ export const initiateRefund = mutation({
     await handleOrderStatusChange(ctx, args.orderId, "refund_initiated");
     await ctx.scheduler.runAfter(
       0,
-      api.orderNotifications.sendOrderStatusNotification,
+      internal.orderNotifications.sendOrderStatusNotification,
       { orderId: args.orderId, status: "refund_initiated" },
     );
     return { success: true };
@@ -922,7 +922,7 @@ export const completeRefund = mutation({
     await handleOrderStatusChange(ctx, args.orderId, "refunded");
     await ctx.scheduler.runAfter(
       0,
-      api.orderNotifications.sendOrderStatusNotification,
+      internal.orderNotifications.sendOrderStatusNotification,
       { orderId: args.orderId, status: "refunded" },
     );
     return { success: true };

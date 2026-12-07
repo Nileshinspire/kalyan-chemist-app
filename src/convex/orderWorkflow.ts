@@ -15,7 +15,7 @@
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { api } from "./_generated/api";
+import { internal } from "./_generated/api";
 import { handleOrderStatusChange } from "./referralWallet";
 import {
   applyOrderEvent,
@@ -186,7 +186,7 @@ export async function applyOrderEventToOrder(
     if (params.notify !== false) {
       await ctx.scheduler.runAfter(
         0,
-        api.orderNotifications.sendOrderStatusNotification,
+        internal.orderNotifications.sendOrderStatusNotification,
         { orderId: params.orderId, status: decision.status },
       );
     }

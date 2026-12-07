@@ -153,7 +153,9 @@ type ChannelKey = "inApp" | "push" | "popup" | "whatsapp" | "email";
 
 const EMPTY_CHANNELS: Record<ChannelKey, boolean> = {
   inApp: true,
-  push: false,
+  // Push is on for every message by default: the admin must never have to
+  // enable it per message. It can still be switched off deliberately.
+  push: true,
   popup: false,
   whatsapp: false,
   email: false,
