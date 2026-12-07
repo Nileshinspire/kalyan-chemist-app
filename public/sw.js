@@ -13,13 +13,41 @@
 const CONFIG_CACHE = "kc-push-config-v1";
 const CONFIG_PATH = "/__kc_push_config";
 const DEFAULT_URL = "/account/notifications";
+const OFFLINE_CACHE = "kc-offline-v1";
+const OFFLINE_URL = "/offline.html";
 
-self.addEventListener("install", () => {
-  self.skipWaiting();
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(OFFLINE_CACHE)
+      .then((cache) => cache.add(OFFLINE_URL))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
+});
+
+/*
+ * Offline fallback only. Navigation requests go to the network first and fall
+ * back to the static offline page; every other request (assets, Convex API,
+ * images) is left completely untouched so caching can never serve stale app
+ * code or data.
+ */
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" || request.mode !== "navigate") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  event.respondWith(
+    fetch(request).catch(async () => {
+      const cache = await caches.open(OFFLINE_CACHE);
+      const offline = await cache.match(OFFLINE_URL);
+      return offline || Response.error();
+    })
+  );
 });
 
 self.addEventListener("message", (event) => {
