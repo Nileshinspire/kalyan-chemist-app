@@ -14,7 +14,8 @@ const CONFIG_CACHE = "kc-push-config-v1";
 const CONFIG_PATH = "/__kc_push_config";
 const DEFAULT_URL = "/account/notifications";
 const OFFLINE_CACHE = "kc-offline-v1";
-const OFFLINE_URL = "/offline.html";
+// The static host serves /offline (it redirects /offline.html to it).
+const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
