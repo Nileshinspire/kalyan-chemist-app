@@ -112,12 +112,15 @@ self.addEventListener("push", (event) => {
   const title = payload.title || "Kalyan Chemist";
   const options = {
     body: payload.body || "",
-    icon: payload.icon || "/logo.svg",
-    badge: "/logo.svg",
+    icon: payload.icon || "/icons/icon-192.png",
+    badge: payload.badge || "/icons/icon-192.png",
     // `tag` collapses a repeated event (same order status, same campaign) into
     // one notification instead of stacking duplicates.
     tag: payload.tag || payload.pushId || undefined,
-    renotify: false,
+    // A tag collapses repeats of the same event, but a new event (the next order
+    // status) must still alert. Without this, Android replaced the notification
+    // silently and only the first status was ever seen.
+    renotify: Boolean(payload.tag || payload.pushId),
     data: {
       url: targetUrl(payload.url),
       pushId: payload.pushId || null,

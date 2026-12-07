@@ -56,7 +56,7 @@ describe("campaign quiet hours", () => {
 
 describe("channel eligibility and consent", () => {
   const customer = {
-    email: "customer@example.com",
+    email: "customer@gmail.com",
     phone: "9876543210",
     whatsappOptIn: true,
     role: "customer",

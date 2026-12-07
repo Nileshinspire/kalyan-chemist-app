@@ -88,7 +88,9 @@ function buildPayload(input: {
     url: input.url.startsWith("/") ? input.url : "/account/notifications",
     tag: input.tag || input.pushId || undefined,
     image: input.image || undefined,
-    icon: "/logo.svg",
+    // Installed-app icon so Android shows the brand mark in the tray.
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
     pushId: input.pushId || undefined,
   });
 }
@@ -152,7 +154,8 @@ export const sendEventPush = internalAction({
       };
     }
 
-    const urgency = target.kind === "order" ? "high" : "normal";
+    const urgency: "high" | "normal" =
+      target.kind === "order" ? "high" : "normal";
     const payload = buildPayload({
       title: target.title,
       body: target.body,
@@ -166,7 +169,7 @@ export const sendEventPush = internalAction({
     let skipped = 0;
 
     for (const subscription of target.subscriptions as PushSubscriptionRow[]) {
-      const result = await sendOne(subscription, payload, "high");
+      const result = await sendOne(subscription, payload, urgency);
       if (result.ok) sent += 1;
       else failed += 1;
       if (!result.ok && result.gone) skipped += 1;

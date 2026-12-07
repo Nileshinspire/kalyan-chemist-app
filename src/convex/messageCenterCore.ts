@@ -234,7 +234,9 @@ export function validateCampaignInput(
 
   const channels: CampaignChannelSelection = {
     inApp: Boolean(input.channels?.inApp),
-    push: Boolean(input.channels?.push),
+    // Push accompanies a website notification by default, so the admin never has
+    // to switch it on message by message. An explicit "off" is still honoured.
+    push: input.channels?.push ?? Boolean(input.channels?.inApp),
     popup: Boolean(input.channels?.popup),
     whatsapp: Boolean(input.channels?.whatsapp),
     email: Boolean(input.channels?.email),
@@ -371,6 +373,29 @@ export function isValidEmail(email: string | null | undefined): boolean {
 }
 
 /**
+ * An address the email provider can actually accept. Seeded/placeholder
+ * accounts use reserved domains (example.com, test.com, …) that Resend rejects
+ * with "Invalid `to` field", which previously marked whole campaigns failed.
+ * Those recipients are skipped instead of counted as provider failures.
+ */
+export function isDeliverableEmail(email: string | null | undefined): boolean {
+  if (!isValidEmail(email)) return false;
+  const domain = String(email).trim().split("@")[1]?.toLowerCase() ?? "";
+  const placeholderDomains = [
+    "example.com",
+    "example.org",
+    "example.net",
+    "test.com",
+    "test.in",
+    "localhost",
+    "mailinator.com",
+    "yopmail.com",
+  ];
+  if (placeholderDomains.includes(domain)) return false;
+  return !/\.(test|invalid|example|localhost)$/.test(domain);
+}
+
+/**
  * A customer is eligible for a channel when they have usable contact details,
  * have not opted out, and (for promotional campaigns) still accept promotions.
  */
@@ -390,7 +415,10 @@ export function channelEligibility(
     (customer.whatsappOptIn === true || prefs?.whatsapp === true);
 
   const email =
-    emailWanted && promotional && !prefs?.unsubscribedAt && isValidEmail(customer.email);
+    emailWanted &&
+    promotional &&
+    !prefs?.unsubscribedAt &&
+    isDeliverableEmail(customer.email);
   const whatsapp = whatsappWanted && Boolean(normalizePhone(customer.phone));
   const reasons: ChannelEligibility["reasons"] = {};
   if (!inApp) {
@@ -408,7 +436,9 @@ export function channelEligibility(
   if (!email) {
     reasons.email = !isValidEmail(customer.email)
       ? "No valid email on file"
-      : !promotional
+      : !isDeliverableEmail(customer.email)
+        ? "Placeholder email address (reserved test domain)"
+        : !promotional
         ? "Customer opted out of promotional messages"
         : prefs?.unsubscribedAt
           ? "Customer unsubscribed from email"
@@ -445,9 +475,16 @@ export function isAdminRole(role: string | null | undefined): boolean {
   return role === "admin";
 }
 
-/** A registered customer may receive admin communications. */
+/**
+ * A registered customer may receive admin communications.
+ *
+ * The store owner's admin account is also a real signed-up customer (it holds
+ * orders and can enable Web Push on its own phone), so it is not filtered out
+ * here. Excluding it silently dropped every admin message for that account,
+ * including the only device with a live push subscription.
+ */
 export function isRegisteredCustomer(user: CustomerLike | null | undefined): boolean {
-  return Boolean(user) && user?.isAnonymous !== true && !isAdminRole(user?.role);
+  return Boolean(user) && user?.isAnonymous !== true;
 }
 
 // ── Time zone, quiet hours and frequency limits ─────────────────────
@@ -663,7 +700,7 @@ export function retryEligibility(delivery: {
   attempts?: number;
   error?: string | null;
 }): { eligible: boolean; reason?: string } {
-  if (delivery.channel !== "email" && delivery.channel !== "whatsapp") {
+  if (!["email", "whatsapp", "push"].includes(delivery.channel ?? "")) {
     return { eligible: false, reason: "Built-in channels are delivered by the app itself." };
   }
   if (delivery.status !== "failed") {

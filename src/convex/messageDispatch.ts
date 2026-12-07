@@ -561,7 +561,13 @@ export const materializeBatch = internalMutation({
       // ── Real device push: needs a live subscription for this customer ──
       // A device-level permission cannot be granted server-side, so a customer
       // with no registered device is skipped rather than failed.
-      if (campaign.channels.push) {
+      // Push mirrors the website notification unless it was explicitly turned
+      // off. Campaigns saved before the push channel existed have no `push`
+      // flag, so they are treated as push-enabled too.
+      const pushEnabled =
+        campaign.channels.push === true ||
+        (campaign.channels.push === undefined && campaign.channels.inApp === true);
+      if (pushEnabled) {
         const devices = await ctx.db
           .query("push_subscriptions")
           .withIndex("by_user", (q: any) => q.eq("userId", user._id))

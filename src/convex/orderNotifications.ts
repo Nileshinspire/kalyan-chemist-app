@@ -13,7 +13,7 @@
  */
 
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 
@@ -100,7 +100,12 @@ function getAvailableChannels(user: any): {
  * Send order status notification through all available channels.
  * Called from mutations that change order status.
  */
-export const sendOrderStatusNotification = mutation({
+/**
+ * Internal only: order status notifications are triggered by trusted server
+ * mutations (order workflow, admin actions). It used to be a public mutation,
+ * which let any caller notify any order.
+ */
+export const sendOrderStatusNotification = internalMutation({
   args: {
     orderId: v.id("orders"),
     status: v.string(),
@@ -153,7 +158,9 @@ export const sendOrderStatusNotification = mutation({
       title,
       body,
       url: `/orders/${String(args.orderId)}`,
-      tag: `order:${String(args.orderId)}`,
+      // One tag per status: a shared tag made Android replace the previous
+      // notification without alerting, so only the first status was visible.
+      tag: `order:${String(args.orderId)}:${args.status}`,
       orderId: args.orderId,
     });
 

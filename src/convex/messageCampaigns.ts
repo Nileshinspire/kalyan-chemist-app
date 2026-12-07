@@ -976,6 +976,7 @@ export const retryFailedDeliveries = mutation({
 
     const emailIds: any[] = [];
     const whatsappIds: any[] = [];
+    const pushIds: any[] = [];
     let retried = 0;
     for (const row of rows) {
       if (requested && !requested.has(String(row._id))) continue;
@@ -987,6 +988,7 @@ export const retryFailedDeliveries = mutation({
         updatedAt: Date.now(),
       });
       if (row.channel === "email") emailIds.push(row._id);
+      else if (row.channel === "push") pushIds.push(row._id);
       else whatsappIds.push(row._id);
       retried += 1;
     }
@@ -1019,6 +1021,12 @@ export const retryFailedDeliveries = mutation({
         deliveryIds: whatsappIds,
       });
     }
+    if (pushIds.length > 0) {
+      await ctx.scheduler.runAfter(0, internal.pushDelivery.sendPushBatch, {
+        campaignId: campaign._id,
+        deliveryIds: pushIds,
+      });
+    }
 
     const actor: any = await ctx.db.get(adminId);
     await recordAudit(ctx, {
@@ -1029,7 +1037,7 @@ export const retryFailedDeliveries = mutation({
       actorName: actor?.name ?? "Administrator",
       detail: `${retried} failed ${
         retried === 1 ? "delivery" : "deliveries"
-      } re-queued (email ${emailIds.length}, WhatsApp ${whatsappIds.length}).`,
+      } re-queued (email ${emailIds.length}, WhatsApp ${whatsappIds.length}, push ${pushIds.length}).`,
     });
 
     return { retried };

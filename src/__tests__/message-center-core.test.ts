@@ -43,6 +43,23 @@ describe("campaign validation", () => {
     expect(result.normalized.body).toBe("Line one\nLine two");
   });
 
+  it("adds push to a website notification unless it is explicitly off", () => {
+    expect(validateCampaignInput(baseInput(), NOW).normalized.channels.push).toBe(true);
+    const off = validateCampaignInput(
+      baseInput({
+        channels: {
+          inApp: true,
+          push: false,
+          popup: false,
+          whatsapp: false,
+          email: false,
+        },
+      }),
+      NOW
+    );
+    expect(off.normalized.channels.push).toBe(false);
+  });
+
   it("requires at least one channel", () => {
     const result = validateCampaignInput(
       baseInput({
@@ -131,7 +148,7 @@ describe("campaign validation", () => {
 
 describe("channel eligibility", () => {
   const verifiedCustomer = {
-    email: "priya@example.com",
+    email: "priya@gmail.com",
     phone: "9876543210",
     phoneVerified: true,
     whatsappOptIn: true,
@@ -187,6 +204,12 @@ describe("channel eligibility", () => {
     expect(result.whatsapp).toBe(false);
   });
 
+  it("skips reserved placeholder email domains instead of failing them", () => {
+    const result = channelEligibility({ email: "seed@example.com" }, null);
+    expect(result.email).toBe(false);
+    expect(result.reasons.email).toMatch(/placeholder/i);
+  });
+
   it("authorises only the admin role", () => {
     expect(isAdminRole("admin")).toBe(true);
     expect(isAdminRole("customer")).toBe(false);
@@ -194,8 +217,10 @@ describe("channel eligibility", () => {
     expect(isAdminRole(null)).toBe(false);
   });
 
-  it("does not treat admin accounts as recipients", () => {
-    expect(isRegisteredCustomer({ role: "admin" })).toBe(false);
+  it("treats the owner's admin account as a recipient", () => {
+    // The admin account is a real signed-up customer and owns the device that
+    // enabled push; excluding it dropped every admin message for that account.
+    expect(isRegisteredCustomer({ role: "admin" })).toBe(true);
     expect(isRegisteredCustomer({ role: "customer" })).toBe(true);
     expect(isRegisteredCustomer({ isAnonymous: true })).toBe(false);
   });

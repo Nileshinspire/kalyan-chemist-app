@@ -13,6 +13,7 @@ import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import {
   buildCampaignEmailHtml,
+  isDeliverableEmail,
   isValidEmail,
   MAX_DELIVERY_ATTEMPTS,
   normalizePhone,
@@ -80,6 +81,16 @@ async function sendEmail(
       retryable: false,
       skipped: true,
       error: "No email address on file.",
+    };
+  }
+  if (!isDeliverableEmail(payload.userEmail)) {
+    // Reserved test domains are rejected by the provider. Skipping them keeps a
+    // seeded placeholder account from failing an entire campaign.
+    return {
+      ok: false,
+      retryable: false,
+      skipped: true,
+      error: "Placeholder email address; nothing was sent.",
     };
   }
   if (payload.prefs) {
@@ -415,7 +426,10 @@ async function runBatch(
     } else if (result.retryable && claim.attempt < MAX_DELIVERY_ATTEMPTS) {
       // Backoff: 1 min, then 2 min. The row returns to the queue and is
       // claimed atomically again, so overlapping workers cannot double-send.
-      const waitMs = Math.min(60_000 * 2 ** (claim.attempt - 1), 5 * 60_000);
+      // Email providers rate limit per project (Resend: ~10/minute here), so a
+      // rate-limited email waits longer than a WhatsApp retry.
+      const baseWaitMs = channel === "email" ? 75_000 : 60_000;
+      const waitMs = Math.min(baseWaitMs * 2 ** (claim.attempt - 1), 5 * 60_000);
       const retryArgs = {
         campaignId: payload.campaignId,
         deliveryIds: [payload.deliveryId],
@@ -440,9 +454,9 @@ async function runBatch(
       });
     }
 
-    // Gentle pacing keeps large campaigns inside provider rate limits
-    // (Resend's default is 2 requests/second; WhatsApp is similar per number).
-    await sleep(channel === "email" ? 550 : 220);
+    // Pacing keeps a campaign inside the provider's per-minute email limit so
+    // deliveries are not rejected with 429 and marked failed.
+    await sleep(channel === "email" ? 6_200 : 220);
   }
 
   await ctx.runMutation(internal.messageDispatch.finalizeCampaign, {
