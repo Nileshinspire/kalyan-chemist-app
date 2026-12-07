@@ -14,6 +14,7 @@
 
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { query, mutation } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v } from "convex/values";
 
 // ── Status message templates ──
@@ -142,6 +143,20 @@ export const sendOrderStatusNotification = mutation({
       createdAt: Date.now(),
     });
 
+    // ── Real background push (device notification panel) ──
+    // Scheduled, not awaited: a status change must never fail because a push
+    // provider is slow. The dedupe key makes a repeated status update a no-op.
+    await ctx.scheduler.runAfter(0, internal.pushSubscriptions.enqueueEventPush, {
+      userId: order.userId,
+      kind: "order" as const,
+      dedupeKey: `order:${String(args.orderId)}:${args.status}`,
+      title,
+      body,
+      url: `/orders/${String(args.orderId)}`,
+      tag: `order:${String(args.orderId)}`,
+      orderId: args.orderId,
+    });
+
     // Track which channels were used
     const deliveryLog: string[] = [];
 
@@ -169,7 +184,9 @@ export const sendOrderStatusNotification = mutation({
     return {
       success: true,
       notificationId,
-      channels: deliveryLog,
+      // Push is queued for every registered device of this customer; the
+      // delivered/sent counts live in the push delivery log.
+      channels: ["push", ...deliveryLog],
       emailAvailable: channels.email,
       smsAvailable: channels.sms,
       whatsappAvailable: channels.whatsapp,

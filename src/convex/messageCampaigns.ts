@@ -50,6 +50,7 @@ const audienceArg = v.object({
 
 const channelsArg = v.object({
   inApp: v.boolean(),
+  push: v.optional(v.boolean()),
   popup: v.boolean(),
   whatsapp: v.boolean(),
   email: v.boolean(),
@@ -57,6 +58,7 @@ const channelsArg = v.object({
 
 const CHANNEL_LABEL: Record<string, string> = {
   in_app: "Website notification",
+  push: "Push notification",
   popup: "Login popup",
   whatsapp: "WhatsApp",
   email: "Email",
@@ -364,12 +366,12 @@ export const campaignAnalytics = query({
       .withIndex("by_campaign", (q: any) => q.eq("campaignId", args.campaignId))
       .collect();
 
-    const channels = (["in_app", "popup", "whatsapp", "email"] as const)
+    const channels = (["in_app", "push", "popup", "whatsapp", "email"] as const)
       .filter((channel) => {
         const key =
           channel === "in_app"
             ? "inApp"
-            : (channel as "popup" | "whatsapp" | "email");
+            : (channel as "popup" | "whatsapp" | "email" | "push");
         return campaign.channels?.[key];
       })
       .map((channel) => ({
@@ -404,6 +406,18 @@ export const campaignAnalytics = query({
       },
       totals: summarizeRows(rows),
       channels,
+      // Push clicks are only known when the customer opens the notification,
+      // so they are reported separately from provider delivery counts.
+      pushClicks: await (async () => {
+        const events = await ctx.db
+          .query("push_events")
+          .withIndex("by_campaign", (q: any) => q.eq("campaignId", args.campaignId))
+          .collect();
+        return {
+          events: events.length,
+          clicked: events.filter((event: any) => Boolean(event.clickedAt)).length,
+        };
+      })(),
       readTrackingAvailable: channels.some(
         (c) => c.channel === "in_app" || c.channel === "popup"
       ),
@@ -459,7 +473,7 @@ export const compareCampaigns = query({
     }
 
     const aggregate = summarizeRows(allDeliveries);
-    const channels = (["in_app", "popup", "whatsapp", "email"] as const).map(
+    const channels = (["in_app", "push", "popup", "whatsapp", "email"] as const).map(
       (channel) => ({
         channel,
         label: CHANNEL_LABEL[channel],

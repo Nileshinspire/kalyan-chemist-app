@@ -1,72 +1,50 @@
 import { useEffect, useRef } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import {
+  existingBrowserSubscription,
+  syncServiceWorkerConfig,
+} from "@/lib/pushClient";
 
 /**
- * Hook that requests browser notification permission and shows
- * desktop notifications when new in-app notifications arrive.
+ * Keeps this browser's push subscription registered with the backend.
+ *
+ * Real notifications arrive through the browser's push service (see `sw.js`),
+ * not from a page-level `Notification` constructor — an in-page popup is not a
+ * push. This hook only repairs the stored subscription when the app opens, which
+ * covers browsers that rotate an endpoint while the site was closed. It never
+ * asks for permission on its own: that stays a user action in the notification
+ * settings.
  */
 export function useBrowserNotifications(enabled = true) {
-  // Guarded with "skip" rather than an early return so the hook order stays
-  // stable for every caller (see RequireAuth, which calls it unconditionally).
-  const notifications = useQuery(
-    api.notifications.list,
-    enabled ? { unreadOnly: true } : "skip"
+  const config = useQuery(
+    api.pushSubscriptions.getConfig,
+    enabled ? {} : "skip"
   );
-  const prevCountRef = useRef<number>(0);
-  const permissionRef = useRef<NotificationPermission>("default");
+  const subscribe = useMutation(api.pushSubscriptions.subscribe);
+  const syncedRef = useRef(false);
 
-  // Request permission on mount
   useEffect(() => {
-    if (!enabled) return;
-    if (typeof window === "undefined" || !("Notification" in window)) return;
-
-    permissionRef.current = Notification.permission;
-
-    if (Notification.permission === "default") {
-      // Delay the prompt to avoid being intrusive
-      const timer = setTimeout(() => {
-        Notification.requestPermission().then((perm) => {
-          permissionRef.current = perm;
-        });
-      }, 10000); // Ask after 10 seconds
-      return () => clearTimeout(timer);
-    }
-  }, [enabled]);
-
-  // Show browser notification when new unread notification arrives
-  useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !config?.publicKey || syncedRef.current) return;
     if (typeof window === "undefined" || !("Notification" in window)) return;
     if (Notification.permission !== "granted") return;
-    if (!notifications || notifications.length === 0) return;
 
-    const currentCount = notifications.length;
-
-    // Only notify for NEW unread notifications (count increased)
-    if (currentCount > prevCountRef.current && prevCountRef.current > 0) {
-      const newest = notifications[0]; // newest first
-      if (newest && !newest.read) {
-        try {
-          const browserNotif = new Notification(newest.title, {
-            body: newest.body,
-            icon: "/logo.svg",
-            badge: "/logo.svg",
-            tag: newest._id, // Prevent duplicates
-          });
-          browserNotif.onclick = () => {
-            window.focus();
-            if (newest.link) {
-              window.location.href = newest.link;
-            }
-            browserNotif.close();
-          };
-        } catch {
-          // Notification constructor can fail in some environments
-        }
+    let cancelled = false;
+    (async () => {
+      syncServiceWorkerConfig(config.publicKey!);
+      const existing = await existingBrowserSubscription();
+      if (cancelled || !existing) return;
+      syncedRef.current = true;
+      try {
+        await subscribe({ ...existing, userAgent: navigator.userAgent });
+      } catch {
+        // The settings screen shows the real state; a failed repair is retried
+        // on the next app load.
       }
-    }
+    })();
 
-    prevCountRef.current = currentCount;
-  }, [notifications, enabled]);
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, config?.publicKey, subscribe]);
 }
