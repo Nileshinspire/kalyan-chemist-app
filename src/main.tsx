@@ -18,6 +18,7 @@ import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import LoginMessagePopup from "@/components/LoginMessagePopup";
 import CartHandoff from "@/components/CartHandoff";
 import PushClickTracker from "@/components/PushClickTracker";
+import NotificationIntroPrompt from "@/components/notifications/NotificationIntroPrompt";
 import RouteLoading from "@/components/RouteLoading";
 import { registerPushServiceWorker } from "@/lib/pushClient";
 import { AppThemeProvider } from "@/components/theme/AppThemeProvider";
@@ -1015,6 +1016,8 @@ createRoot(document.getElementById("root")!).render(
           </PageErrorBoundary>
           {/* Eligible login popup campaigns — suppressed on checkout/critical flows */}
           <LoginMessagePopup />
+          {/* One-time push introduction after sign-in, homepage/dashboard only */}
+          <NotificationIntroPrompt />
           {/* Global floating AI assistant — one instance, customer side only */}
           <AIChatbotFloat />
           {/* Mobile-only bottom navigation — hidden on desktop/laptop (`md:hidden`) */}

@@ -48,17 +48,33 @@ export function usePushNotifications() {
   // Subscription renewal: a browser can rotate its endpoint while the app was
   // closed. Re-registering the current subscription repairs the stored row.
   useEffect(() => {
-    if (!config?.publicKey || permission !== "granted" || resynced.current) return;
+    const publicKey = config?.publicKey;
+    if (!publicKey || permission !== "granted" || resynced.current) return;
     let cancelled = false;
     (async () => {
       const existing = await existingBrowserSubscription();
-      if (cancelled || !existing) return;
-      setThisDeviceEndpoint(existing.endpoint);
+      if (cancelled) return;
       resynced.current = true;
+      if (existing) {
+        setThisDeviceEndpoint(existing.endpoint);
+        try {
+          await subscribe({ ...existing, userAgent: navigator.userAgent });
+        } catch {
+          // A failed resync keeps the switch off rather than pretending it works.
+        }
+        return;
+      }
+      // Permission is already granted but this browser has no subscription
+      // (revoked, expired, or cleared storage). Re-register silently: the
+      // browser resolves requestPermission() from the existing grant, so the
+      // customer is never prompted again.
       try {
-        await subscribe({ ...existing, userAgent: navigator.userAgent });
+        const created = await enableBrowserPush(publicKey);
+        if (cancelled) return;
+        await subscribe({ ...created, userAgent: navigator.userAgent });
+        setThisDeviceEndpoint(created.endpoint);
       } catch {
-        // A failed resync keeps the switch off rather than pretending it works.
+        // Leave push off and let the settings row explain the state.
       }
     })();
     return () => {
