@@ -54,6 +54,7 @@ import {
   ScrollText,
   Send,
   Settings2,
+  Smartphone,
   Trash2,
   Users,
   XCircle,
@@ -142,15 +143,17 @@ const CATEGORY_STYLE: Record<string, string> = {
 
 const CHANNEL_ICONS: Record<string, typeof Globe> = {
   inApp: Globe,
+  push: Smartphone,
   popup: MessageSquare,
   whatsapp: MessageCircle,
   email: Mail,
 };
 
-type ChannelKey = "inApp" | "popup" | "whatsapp" | "email";
+type ChannelKey = "inApp" | "push" | "popup" | "whatsapp" | "email";
 
 const EMPTY_CHANNELS: Record<ChannelKey, boolean> = {
   inApp: true,
+  push: false,
   popup: false,
   whatsapp: false,
   email: false,
@@ -312,6 +315,15 @@ export default function AdminMessageCenter() {
       detail: "Delivered to eligible signed-in customers after login.",
     },
     {
+      key: "push",
+      label: "Push notification",
+      icon: Smartphone,
+      ready: Boolean(status?.push?.configured),
+      detail: status?.push
+        ? `${status.push.note} ${status.push.devices} device(s) from ${status.push.customers} customer(s) are registered.`
+        : "Checking configuration…",
+    },
+    {
       key: "whatsapp",
       label: "WhatsApp",
       icon: MessageCircle,
@@ -413,7 +425,11 @@ export default function AdminMessageCenter() {
                   <p className="mt-2 line-clamp-3 text-[11px] leading-relaxed text-muted-foreground">
                     {channel.detail}
                   </p>
-                  {verified !== undefined && verifyResult && channel.key !== "website" && channel.key !== "popup" && (
+                  {verified !== undefined &&
+                    verifyResult &&
+                    channel.key !== "website" &&
+                    channel.key !== "popup" &&
+                    channel.key !== "push" && (
                     <p
                       className={cn(
                         "mt-2 text-[10px] font-medium",
@@ -678,6 +694,7 @@ export default function AdminMessageCenter() {
                       {campaign.stats && (
                         <div className="hidden text-right text-[10px] text-muted-foreground sm:block">
                           <p>{campaign.stats.inAppSent} in-app</p>
+                          <p>{campaign.stats.pushSent ?? 0} push</p>
                           <p>{campaign.stats.emailSent} email</p>
                           <p>{campaign.stats.whatsappSent} WhatsApp</p>
                         </div>
@@ -888,6 +905,7 @@ function CampaignDetail({
 
   const channelRows = [
     { key: "inApp", label: "Website notification", counts: detail?.summary.inApp },
+    { key: "push", label: "Push notification", counts: detail?.summary.push },
     { key: "popup", label: "Login popup", counts: detail?.summary.popup },
     { key: "whatsapp", label: "WhatsApp", counts: detail?.summary.whatsapp },
     { key: "email", label: "Email", counts: detail?.summary.email },
@@ -969,6 +987,11 @@ function CampaignDetail({
                   >
                     <p className="flex items-center justify-between text-xs font-semibold">
                       {row.label}
+                      {row.key === "push" && enabled && detail?.pushClicks && (
+                        <span className="text-[10px] font-normal text-muted-foreground">
+                          Clicks {detail.pushClicks.clicked}/{detail.pushClicks.events}
+                        </span>
+                      )}
                       {!enabled && (
                         <span className="text-[10px] font-normal text-muted-foreground">
                           Not selected
@@ -1317,6 +1340,7 @@ function CampaignComposer({
   const saveTemplate = useMutation(api.messageCampaigns.saveTemplate);
   const recommendation = useQuery(api.messageCampaigns.sendTimeRecommendation, {});
   const sendTestMessage = useAction(api.messageDelivery.sendTestMessage);
+  const sendTestPush = useAction(api.pushDelivery.sendTestPush);
 
   const [title, setTitle] = useState(
     existingCampaign?.title ?? templateDefaults?.title ?? ""
@@ -1342,7 +1366,9 @@ function CampaignComposer({
   const [templateName, setTemplateName] = useState(
     templateDefaults?.name ?? ""
   );
-  const [testChannel, setTestChannel] = useState<"email" | "whatsapp">("email");
+  const [testChannel, setTestChannel] = useState<"email" | "whatsapp" | "push">(
+    "email"
+  );
   const [testRecipient, setTestRecipient] = useState("");
   const [testSending, setTestSending] = useState(false);
   const [previewVariant, setPreviewVariant] = useState<"A" | "B">("A");
@@ -1551,6 +1577,18 @@ function CampaignComposer({
   async function sendTest() {
     setTestSending(true);
     try {
+      // A push test goes to the admin's own registered devices, never to the
+      // campaign audience.
+      if (testChannel === "push") {
+        const result = await sendTestPush({
+          title: previewContent.title,
+          body: previewContent.body,
+        });
+        toast.success(
+          `Test push accepted for ${result.devices} device(s) on your account.`
+        );
+        return;
+      }
       const result = await sendTestMessage({
         channel: testChannel,
         recipient: testRecipient,
@@ -1800,7 +1838,13 @@ function CampaignComposer({
                   {CHANNELS.map((channel) => {
                     const Icon = CHANNEL_ICONS[channel.value];
                     const setupRequired = (preview?.missingConfig ?? []).some((m) =>
-                      m.startsWith(channel.value === "whatsapp" ? "WhatsApp" : "Email")
+                      m.startsWith(
+                        channel.value === "whatsapp"
+                          ? "WhatsApp"
+                          : channel.value === "push"
+                            ? "Push"
+                            : "Email"
+                      )
                     );
                     return (
                       <div
@@ -1822,11 +1866,13 @@ function CampaignComposer({
                               <p className="text-[10px] text-muted-foreground">
                                 {channel.value === "inApp"
                                   ? "Bell + account notifications"
-                                  : channel.value === "popup"
-                                    ? "Shown after login"
-                                    : channel.value === "whatsapp"
-                                      ? "Approved template only"
-                                      : "Branded unsubscribe email"}
+                                  : channel.value === "push"
+                                    ? "Device notification panel"
+                                    : channel.value === "popup"
+                                      ? "Shown after login"
+                                      : channel.value === "whatsapp"
+                                        ? "Approved template only"
+                                        : "Branded unsubscribe email"}
                               </p>
                             )}
                           </div>
@@ -2417,34 +2463,40 @@ function CampaignComposer({
             </p>
             <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
               A test goes only to the address or number entered here — never to the
-              campaign audience. Use your own contact details.
+              campaign audience. A push test goes to the devices registered to your
+              own admin account.
             </p>
             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
               <select
                 value={testChannel}
                 aria-label="Test channel"
                 onChange={(event) =>
-                  setTestChannel(event.target.value as "email" | "whatsapp")
+                  setTestChannel(event.target.value as "email" | "whatsapp" | "push")
                 }
                 className="rounded-lg border border-border/70 bg-background px-3 py-2 text-sm sm:w-36"
               >
                 <option value="email">Email</option>
                 <option value="whatsapp">WhatsApp</option>
+                <option value="push">Push (my devices)</option>
               </select>
-              <Input
-                value={testRecipient}
-                aria-label="Test recipient"
-                placeholder={
-                  testChannel === "email" ? "you@example.com" : "+91 98765 43210"
-                }
-                onChange={(event) => setTestRecipient(event.target.value)}
-              />
+              {testChannel !== "push" && (
+                <Input
+                  value={testRecipient}
+                  aria-label="Test recipient"
+                  placeholder={
+                    testChannel === "email" ? "you@example.com" : "+91 98765 43210"
+                  }
+                  onChange={(event) => setTestRecipient(event.target.value)}
+                />
+              )}
               <Button
                 size="sm"
                 className="shrink-0 gap-1.5"
                 onClick={sendTest}
                 disabled={
-                  testSending || !testRecipient.trim() || !canPreview
+                  testSending ||
+                  !canPreview ||
+                  (testChannel !== "push" && !testRecipient.trim())
                 }
               >
                 {testSending ? (

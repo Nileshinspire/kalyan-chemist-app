@@ -103,6 +103,8 @@ function channelLabel(channel: string): string {
       return "Email";
     case "whatsapp":
       return "WhatsApp";
+    case "push":
+      return "Push notification";
     case "popup":
       return "Login popup";
     default:
@@ -129,6 +131,14 @@ function missingProviderConfig(channels: any): string[] {
   if (channels?.whatsapp && !process.env.WHATSAPP_CAMPAIGN_TEMPLATE_NAME) {
     missing.push(
       "WhatsApp campaign template is not configured (missing WHATSAPP_CAMPAIGN_TEMPLATE_NAME)."
+    );
+  }
+  if (
+    channels?.push &&
+    !(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY)
+  ) {
+    missing.push(
+      "Push is not configured (missing VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY)."
     );
   }
   return missing;
@@ -387,6 +397,7 @@ export const materializeBatch = internalMutation({
 
     const emailIds: any[] = [];
     const whatsappIds: any[] = [];
+    const pushIds: any[] = [];
     let processedThisBatch = 0;
 
     for (const user of page.page) {
@@ -547,6 +558,37 @@ export const materializeBatch = internalMutation({
         }
       }
 
+      // ── Real device push: needs a live subscription for this customer ──
+      // A device-level permission cannot be granted server-side, so a customer
+      // with no registered device is skipped rather than failed.
+      if (campaign.channels.push) {
+        const devices = await ctx.db
+          .query("push_subscriptions")
+          .withIndex("by_user", (q: any) => q.eq("userId", user._id))
+          .take(1);
+        if (devices.length > 0 && eligibility.inApp) {
+          const id = await ctx.db.insert("campaign_deliveries", {
+            campaignId: campaign._id,
+            userId: user._id,
+            channel: "push",
+            status: "queued",
+            variant,
+            category: campaign.category,
+            attempts: 0,
+            createdAt: now,
+            updatedAt: now,
+          });
+          pushIds.push(id);
+          sentAny = true;
+        } else {
+          skipReasons.push(
+            devices.length === 0
+              ? "No push-enabled device"
+              : (eligibility.reasons.inApp ?? "Push notifications disabled")
+          );
+        }
+      }
+
       if (campaign.channels.email) {
         if (eligibility.email) {
           const id = await ctx.db.insert("campaign_deliveries", {
@@ -585,6 +627,12 @@ export const materializeBatch = internalMutation({
       await ctx.scheduler.runAfter(0, internal.messageDelivery.sendWhatsAppBatch, {
         campaignId: campaign._id,
         deliveryIds: whatsappIds,
+      });
+    }
+    if (pushIds.length > 0) {
+      await ctx.scheduler.runAfter(0, internal.pushDelivery.sendPushBatch, {
+        campaignId: campaign._id,
+        deliveryIds: pushIds,
       });
     }
 
@@ -809,6 +857,19 @@ export const resumeStuck = internalMutation({
         });
         resumed += 1;
       }
+      const queuedPush = await ctx.db
+        .query("campaign_deliveries")
+        .withIndex("by_campaign_channel_status", (q: any) =>
+          q.eq("campaignId", campaign._id).eq("channel", "push").eq("status", "queued")
+        )
+        .take(20);
+      if (queuedPush.length > 0) {
+        await ctx.scheduler.runAfter(0, internal.pushDelivery.sendPushBatch, {
+          campaignId: campaign._id,
+          deliveryIds: queuedPush.map((d: any) => d._id),
+        });
+        resumed += 1;
+      }
       await finalizeCampaignImpl(ctx, campaign._id);
     }
     return { resumed };
@@ -841,6 +902,11 @@ async function computeAndStoreStats(ctx: any, campaignId: any) {
     emailSent: count("email", ["sent", "delivered"]),
     emailDelivered: count("email", ["delivered"]),
     emailFailed: count("email", ["failed"]),
+    pushQueued: count("push", ["queued", "sending"]),
+    // "sent" means the device's push service accepted the message.
+    pushSent: count("push", ["sent", "delivered"]),
+    pushFailed: count("push", ["failed"]),
+    pushSkipped: count("push", ["skipped"]),
   };
 
   const recipients = await ctx.db

@@ -984,6 +984,8 @@ const schema = defineSchema(
         popup: v.boolean(),
         whatsapp: v.boolean(),
         email: v.boolean(),
+        /** Real browser/device push. Optional so older rows stay valid. */
+        push: v.optional(v.boolean()),
       }),
       // Top-level mirror of channels.popup so it can be indexed.
       popupEnabled: v.boolean(),
@@ -1054,6 +1056,11 @@ const schema = defineSchema(
         emailSent: v.number(),
         emailDelivered: v.number(),
         emailFailed: v.number(),
+        /** Real push: accepted by the device's push service. */
+        pushQueued: v.optional(v.number()),
+        pushSent: v.optional(v.number()),
+        pushFailed: v.optional(v.number()),
+        pushSkipped: v.optional(v.number()),
       })),
       /** Sanitised, human-readable failure summary (never contains contacts). */
       errorSummary: v.optional(v.string()),
@@ -1090,6 +1097,7 @@ const schema = defineSchema(
         v.literal("popup"),
         v.literal("whatsapp"),
         v.literal("email"),
+        v.literal("push"),
       ),
       status: v.union(
         v.literal("queued"),
@@ -1135,6 +1143,80 @@ const schema = defineSchema(
     })
       .index("by_campaign_user", ["campaignId", "userId"])
       .index("by_user", ["userId"]),
+
+    /**
+     * Web Push device subscriptions.
+     * One row per browser/device that granted the Notification permission.
+     * The endpoint and encryption keys are never sent to any client.
+     */
+    push_subscriptions: defineTable({
+      userId: v.id("users"),
+      endpoint: v.string(),
+      p256dh: v.string(),
+      auth: v.string(),
+      userAgent: v.optional(v.string()),
+      deviceLabel: v.optional(v.string()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      lastSuccessAt: v.optional(v.number()),
+      lastFailureAt: v.optional(v.number()),
+      lastError: v.optional(v.string()),
+      failureCount: v.optional(v.number()),
+    })
+      .index("by_user", ["userId"])
+      .index("by_endpoint", ["endpoint"])
+      .index("by_user_endpoint", ["userId", "endpoint"]),
+
+    /**
+     * One row per logical push message. `dedupeKey` guarantees a repeated order
+     * status or campaign event can never notify a customer twice.
+     */
+    push_events: defineTable({
+      userId: v.id("users"),
+      kind: v.union(
+        v.literal("order"),
+        v.literal("campaign"),
+        v.literal("system"),
+      ),
+      dedupeKey: v.string(),
+      title: v.string(),
+      body: v.string(),
+      url: v.string(),
+      tag: v.optional(v.string()),
+      campaignId: v.optional(v.id("message_campaigns")),
+      orderId: v.optional(v.id("orders")),
+      status: v.string(),
+      sentCount: v.number(),
+      failedCount: v.number(),
+      skippedCount: v.number(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      clickedAt: v.optional(v.number()),
+    })
+      .index("by_dedupe", ["dedupeKey"])
+      .index("by_user_created", ["userId", "createdAt"])
+      .index("by_campaign", ["campaignId"])
+      .index("by_createdAt", ["createdAt"]),
+
+    /** Per-device provider result for one push event. */
+    push_delivery_log: defineTable({
+      pushEventId: v.optional(v.id("push_events")),
+      campaignId: v.optional(v.id("message_campaigns")),
+      campaignDeliveryId: v.optional(v.id("campaign_deliveries")),
+      userId: v.id("users"),
+      subscriptionId: v.optional(v.id("push_subscriptions")),
+      status: v.union(
+        v.literal("sent"),
+        v.literal("failed"),
+        v.literal("skipped"),
+      ),
+      statusCode: v.optional(v.number()),
+      error: v.optional(v.string()),
+      createdAt: v.number(),
+    })
+      .index("by_event", ["pushEventId"])
+      .index("by_campaign", ["campaignId"])
+      .index("by_subscription", ["subscriptionId"]),
 
     communication_prefs: defineTable({
       userId: v.id("users"),

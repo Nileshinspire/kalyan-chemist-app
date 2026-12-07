@@ -90,6 +90,7 @@ export function audienceLabel(type: string): string {
 
 export const CHANNELS = [
   { value: "inApp", label: "Website notification" },
+  { value: "push", label: "Push notification" },
   { value: "popup", label: "Login popup" },
   { value: "whatsapp", label: "WhatsApp" },
   { value: "email", label: "Email" },
@@ -135,6 +136,8 @@ export const EXTERNAL_CHANNELS = ["whatsapp", "email"] as const;
 
 export interface CampaignChannelSelection {
   inApp: boolean;
+  /** Real browser/device push (Web Push). */
+  push?: boolean;
   popup: boolean;
   whatsapp: boolean;
   email: boolean;
@@ -231,11 +234,18 @@ export function validateCampaignInput(
 
   const channels: CampaignChannelSelection = {
     inApp: Boolean(input.channels?.inApp),
+    push: Boolean(input.channels?.push),
     popup: Boolean(input.channels?.popup),
     whatsapp: Boolean(input.channels?.whatsapp),
     email: Boolean(input.channels?.email),
   };
-  if (!channels.inApp && !channels.popup && !channels.whatsapp && !channels.email) {
+  if (
+    !channels.inApp &&
+    !channels.push &&
+    !channels.popup &&
+    !channels.whatsapp &&
+    !channels.email
+  ) {
     errors.push("Select at least one delivery channel.");
   }
 
@@ -672,6 +682,7 @@ export function retryEligibility(delivery: {
 export function promotionalChannels(channels: CampaignChannelSelection): string[] {
   const labels: Record<keyof CampaignChannelSelection, string> = {
     inApp: "Website notification",
+    push: "Push notification",
     popup: "Login popup",
     whatsapp: "WhatsApp",
     email: "Email",

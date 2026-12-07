@@ -17,7 +17,9 @@ import AIChatbotFloat from "@/components/AIChatbotFloat";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import LoginMessagePopup from "@/components/LoginMessagePopup";
 import CartHandoff from "@/components/CartHandoff";
+import PushClickTracker from "@/components/PushClickTracker";
 import RouteLoading from "@/components/RouteLoading";
+import { registerPushServiceWorker } from "@/lib/pushClient";
 import { AppThemeProvider } from "@/components/theme/AppThemeProvider";
 import { ThemePreferenceSync } from "@/components/theme/ThemePreferenceSync";
 import "./index.css";
@@ -28,6 +30,11 @@ const convex = new ConvexReactClient(
 
 // Warm route chunks from link intent + idle time so navigation feels instant.
 installRoutePrefetch();
+
+// Registers the push service worker that receives background notifications.
+// Safe no-op in browsers without service worker support; permission is only
+// requested later from the notification settings, never unsolicited.
+void registerPushServiceWorker();
 
 // ── Customer routes are bundled eagerly ──
 // A click must never wait on a route-chunk download. These are the paths real
@@ -998,6 +1005,8 @@ createRoot(document.getElementById("root")!).render(
           <ProductTransitionVeil />
           <RouteSyncer />
           <ThemePreferenceSync />
+          {/* Attributes a push notification click to the signed-in customer */}
+          <PushClickTracker />
           {/* Hands a guest's staged cart selections to the account they sign in
               with — the existing cart, filled once authentication completes. */}
           <CartHandoff />

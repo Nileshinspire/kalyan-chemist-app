@@ -60,6 +60,7 @@ const audienceArg = v.object({
 
 const channelsArg = v.object({
   inApp: v.boolean(),
+  push: v.optional(v.boolean()),
   popup: v.boolean(),
   whatsapp: v.boolean(),
   email: v.boolean(),
@@ -109,7 +110,12 @@ function providerConfig() {
     process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID
   );
   const whatsappTemplate = Boolean(process.env.WHATSAPP_CAMPAIGN_TEMPLATE_NAME);
+  const pushPublicKey = Boolean(process.env.VAPID_PUBLIC_KEY);
+  const pushPrivateKey = Boolean(process.env.VAPID_PRIVATE_KEY);
   return {
+    push: pushPublicKey && pushPrivateKey,
+    pushPublicKey,
+    pushPrivateKey,
     email: resendKey || gatewayEmail,
     emailViaResend: resendKey,
     emailViaGateway: !resendKey && gatewayEmail,
@@ -139,6 +145,11 @@ function missingProviderConfig(channels: CampaignChannelSelection): string[] {
   if (channels.whatsapp && !config.whatsappTemplate) {
     missing.push(
       "WhatsApp: add WHATSAPP_CAMPAIGN_TEMPLATE_NAME for the Meta-approved campaign template."
+    );
+  }
+  if (channels.push && !config.push) {
+    missing.push(
+      "Push: add VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to the Convex environment (npm run generate-vapid, or `npx web-push generate-vapid-keys`)."
     );
   }
   return missing;
@@ -241,9 +252,20 @@ export const integrationStatus = query({
   handler: async (ctx) => {
     await requireAdmin(ctx);
     const config = providerConfig();
+    const devices = await ctx.db.query("push_subscriptions").take(2000);
     return {
       website: { configured: true },
       popup: { configured: true },
+      push: {
+        configured: config.push,
+        publicKeyPresent: config.pushPublicKey,
+        privateKeyPresent: config.pushPrivateKey,
+        devices: devices.length,
+        customers: new Set(devices.map((row: any) => String(row.userId))).size,
+        note: config.push
+          ? "VAPID keys are configured. A customer must grant the notification permission and register a device before push can reach them."
+          : "Setup required: add VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to the Convex environment, then redeploy.",
+      },
       email: {
         configured: config.email,
         credential: config.emailViaResend ? "RESEND_API_KEY" : "VLY_INTEGRATION_KEY",
@@ -362,15 +384,20 @@ export const previewAudience = query({
     await requireAdmin(ctx);
     const { matched } = await resolveAudience(ctx, args.audience as CampaignAudienceInput);
 
-    const totals = { inApp: 0, popup: 0, whatsapp: 0, email: 0 };
+    const totals = { inApp: 0, push: 0, popup: 0, whatsapp: 0, email: 0 };
     const reasonCounts: Record<string, Record<string, number>> = {
       whatsapp: {},
       email: {},
       inApp: {},
+      push: {},
       popup: {},
     };
     let withEmail = 0;
     let withPhone = 0;
+
+    // Push reach depends on a registered device, not on contact details.
+    const pushDevices = await ctx.db.query("push_subscriptions").collect();
+    const pushUsers = new Set(pushDevices.map((row: any) => String(row.userId)));
 
     // One preferences read for the whole preview instead of one per customer.
     const allPrefs = await ctx.db.query("communication_prefs").collect();
@@ -391,6 +418,14 @@ export const previewAudience = query({
           reasonCounts[channel][reason] = (reasonCounts[channel][reason] ?? 0) + 1;
         }
       }
+      if (pushUsers.has(String(user._id)) && eligibility.inApp) {
+        totals.push += 1;
+      } else if (args.channels.push) {
+        const reason = !pushUsers.has(String(user._id))
+          ? "No push-enabled device"
+          : eligibility.reasons.inApp || "Push notifications disabled";
+        reasonCounts.push[reason] = (reasonCounts.push[reason] ?? 0) + 1;
+      }
     }
 
     const reasonBreakdown = Object.fromEntries(
@@ -402,7 +437,7 @@ export const previewAudience = query({
       ])
     );
 
-    const selectedChannels = (["inApp", "popup", "whatsapp", "email"] as const).filter(
+    const selectedChannels = (["inApp", "push", "popup", "whatsapp", "email"] as const).filter(
       (c) => args.channels[c]
     );
     const estimate = Math.max(
@@ -501,6 +536,7 @@ export const listCampaigns = query({
     channel: v.optional(
       v.union(
         v.literal("inApp"),
+        v.literal("push"),
         v.literal("popup"),
         v.literal("whatsapp"),
         v.literal("email")
@@ -613,6 +649,12 @@ export const getCampaign = query({
       .collect();
     const notificationsRead = notificationRows.filter((n: any) => n.read).length;
 
+    // Push clicks are only measurable when the customer opens the notification.
+    const pushEvents = await ctx.db
+      .query("push_events")
+      .withIndex("by_campaign", (q: any) => q.eq("campaignId", campaign._id))
+      .collect();
+
     const unsubscribeUrl = "https://kalyanchemist.com/#/unsubscribe?token=PREVIEW";
     const previewHtml = buildCampaignEmailHtml({
       title: campaign.title,
@@ -626,11 +668,16 @@ export const getCampaign = query({
       campaign,
       summary: {
         inApp: summarize(counts, "in_app"),
+        push: summarize(counts, "push"),
         popup: summarize(counts, "popup"),
         whatsapp: summarize(counts, "whatsapp"),
         email: summarize(counts, "email"),
       },
       notifications: { total: notificationRows.length, read: notificationsRead },
+      pushClicks: {
+        events: pushEvents.length,
+        clicked: pushEvents.filter((event: any) => Boolean(event.clickedAt)).length,
+      },
       popup: { seen: popupSeen, dismissed: popupDismissed },
       failures: failureDetails,
       retryableFailures: failures.filter((row: any) => retryEligibility(row).eligible)
@@ -759,18 +806,30 @@ export const saveCampaign = mutation({
     // addresses). Reject that honestly instead of recording a pile of skips.
     if (args.mode !== "draft" && audienceSize > 0) {
       const selectedChannels = (
-        ["inApp", "popup", "whatsapp", "email"] as const
+        ["inApp", "push", "popup", "whatsapp", "email"] as const
       ).filter((channel) => input.channels[channel]);
       const allPrefs = await ctx.db.query("communication_prefs").collect();
       const prefsByUser = new Map(
         allPrefs.map((prefs: any) => [String(prefs.userId), prefs])
       );
+      // Push needs a registered device, which contact-detail eligibility cannot
+      // express; it is checked against the subscription registry.
+      const pushUsers = new Set<string>();
+      if (input.channels.push) {
+        const devices = await ctx.db.query("push_subscriptions").collect();
+        for (const device of devices) pushUsers.add(String(device.userId));
+      }
       const anyEligible = audience.matched.some((user: any) => {
         const eligibility = channelEligibility(
           user,
           prefsByUser.get(String(user._id)) ?? null
         );
-        return selectedChannels.some((channel) => eligibility[channel]);
+        return selectedChannels.some((channel) => {
+          if (channel === "push") {
+            return pushUsers.has(String(user._id)) && eligibility.inApp;
+          }
+          return eligibility[channel];
+        });
       });
       if (!anyEligible) {
         throw new Error(

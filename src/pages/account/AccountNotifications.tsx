@@ -24,7 +24,6 @@ import {
   Info,
   Pill,
   Mail,
-  Globe,
   MessageSquare,
   MessageCircle,
   Megaphone,
@@ -35,6 +34,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { categoryEmoji, categoryLabel } from "@/convex/messageCenterCore";
 import { NotificationMessage } from "@/components/notifications/NotificationMessage";
+import PushDeviceSettings from "@/components/notifications/PushDeviceSettings";
 import { isLoadableImageUrl } from "@/components/notifications/notificationTemplate";
 
 function getNotifIcon(type: string) {
@@ -119,14 +119,6 @@ export default function AccountNotifications() {
   const [markingAll, setMarkingAll] = useState(false);
   const [savingPref, setSavingPref] = useState<PrefKey | null>(null);
 
-  // Browser (desktop push) notifications remain a device-local preference.
-  const [browserEnabled, setBrowserEnabled] = useState(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("kc_browser_notifications") !== "false";
-    }
-    return true;
-  });
-
   async function handlePreference(key: PrefKey, checked: boolean) {
     setSavingPref(key);
     try {
@@ -139,19 +131,6 @@ export default function AccountNotifications() {
     } finally {
       setSavingPref(null);
     }
-  }
-
-  async function handleBrowserToggle(checked: boolean) {
-    if (checked && "Notification" in window && Notification.permission !== "granted") {
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        toast.error("Browser notification permission denied");
-        return;
-      }
-    }
-    setBrowserEnabled(checked);
-    localStorage.setItem("kc_browser_notifications", String(checked));
-    toast.success(checked ? "Browser notifications enabled" : "Browser notifications disabled");
   }
 
   async function handleMarkAllRead() {
@@ -347,18 +326,8 @@ export default function AccountNotifications() {
           })}
 
           <Separator />
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                <Globe className="size-4" />
-              </div>
-              <div>
-                <p className="text-sm font-medium">Browser notifications</p>
-                <p className="text-xs text-muted-foreground">Desktop alerts on this device</p>
-              </div>
-            </div>
-            <Switch checked={browserEnabled} onCheckedChange={handleBrowserToggle} />
-          </div>
+          {/* Real Web Push: a device subscription, not an in-page popup. */}
+          <PushDeviceSettings />
 
           {prefs?.unsubscribedAt && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
