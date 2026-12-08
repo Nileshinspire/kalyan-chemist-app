@@ -98,17 +98,46 @@ function reminder(overrides: Row = {}): Row {
 const NOW = Date.UTC(2026, 0, 5, 9, 0, 30);
 
 describe("pill reminder ringtones", () => {
-  it("offers the six built-in alarms with bundled audio", () => {
+  it("offers the built-in alarms with bundled audio", () => {
     expect(BUILT_IN_RINGTONES.map((ringtone) => ringtone.id)).toEqual([
       "classic",
       "gentle",
       "digital",
       "bell",
-      "morning",
       "calm",
+      "morning",
+      "piano",
+      "modern",
+      "wake",
+    ]);
+    expect(BUILT_IN_RINGTONES.map((ringtone) => ringtone.label)).toEqual([
+      "Classic Alarm",
+      "Gentle Morning Alarm",
+      "Soft Digital Alarm",
+      "Premium Bell",
+      "Calm Reminder",
+      "Bright Morning Chime",
+      "Soft Piano Reminder",
+      "Modern Clock Alarm",
+      "Pleasant Wake-up Tone",
     ]);
     for (const ringtone of BUILT_IN_RINGTONES) {
       expect(ringtone.src).toMatch(/^\/audio\/ringtones\/.+\.wav$/);
+    }
+  });
+
+  it("ships every built-in tone as a loopable 8-second file", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    for (const ringtone of BUILT_IN_RINGTONES) {
+      const file = resolve(process.cwd(), "public", ringtone.src.replace(/^\//, ""));
+      const bytes = readFileSync(file);
+      expect(bytes.subarray(0, 4).toString()).toBe("RIFF");
+      const sampleRate = bytes.readUInt32LE(24);
+      const dataBytes = bytes.readUInt32LE(40);
+      const seconds = dataBytes / 2 / sampleRate;
+      expect(seconds).toBeGreaterThanOrEqual(7.9);
+      expect(seconds).toBeLessThanOrEqual(8.1);
     }
   });
 
@@ -116,7 +145,9 @@ describe("pill reminder ringtones", () => {
     expect(resolveRingtoneId(undefined)).toBe(DEFAULT_RINGTONE_ID);
     expect(resolveRingtoneId("does-not-exist")).toBe(DEFAULT_RINGTONE_ID);
     expect(resolveRingtoneId("bell")).toBe("bell");
+    expect(resolveRingtoneId("piano")).toBe("piano");
     expect(ringtoneLabelFor({ ringtoneId: "calm" })).toBe("Calm Reminder");
+    expect(ringtoneLabelFor({ ringtoneId: "wake" })).toBe("Pleasant Wake-up Tone");
     expect(ringtoneLabelFor({ ringtoneId: "calm", ringtoneAudioFileName: "my-alarm.mp3" })).toBe(
       "my-alarm.mp3",
     );

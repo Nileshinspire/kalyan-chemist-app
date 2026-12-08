@@ -11,9 +11,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Bell, Check, Clock, Loader2, Square } from "lucide-react";
+import { Bell, Check, Clock, Loader2, SkipForward, Square } from "lucide-react";
 import { toast } from "sonner";
 import { formatSlotTime } from "@/convex/pillScheduleCore";
+import { resumePillAlarm, startPillAlarm, stopPillAlarm } from "@/lib/pillAlarm";
 
 type RingTarget = {
   reminderId: string;
@@ -76,9 +77,9 @@ export default function PillReminderRinger() {
 
   const [target, setTarget] = useState<RingTarget | null>(null);
   const [soundBlocked, setSoundBlocked] = useState(false);
-  const [busy, setBusy] = useState<"taken" | "snooze" | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [busy, setBusy] = useState<"taken" | "snooze" | "skip" | null>(null);
   const handledActions = useRef(new Set<string>());
+  const alarmKey = target ? `${target.reminderId}:${target.scheduledFor}` : null;
 
   const ringtone = useQuery(
     api.pillReminders.ringtoneFor,
@@ -181,30 +182,25 @@ export default function PillReminderRinger() {
     }
   }, [notifications, target]);
 
-  // ── Play the selected sound while the sheet is open ──
+  // ── Ring the selected sound until the customer handles this dose ──
+  // Playback lives in the alarm engine rather than in this effect, so a render,
+  // a route change or a query update can never silence a ringing dose. The
+  // engine restarts the tone at every file boundary (a plain `loop` flag can be
+  // dropped by mobile browsers) and after any unintended pause, and it keeps a
+  // single audio instance for each reminder.
   useEffect(() => {
-    if (!target || !ringtone?.src) return;
-    let cancelled = false;
-    const audio = new Audio(ringtone.src);
-    audio.loop = true;
-    audio.volume = 0.9;
-    audioRef.current = audio;
-    setSoundBlocked(false);
-    audio
-      .play()
-      .then(() => {
-        if (cancelled) audio.pause();
-      })
-      .catch(() => {
-        // Autoplay policy: the customer must tap once to allow sound.
-        if (!cancelled) setSoundBlocked(true);
-      });
-    return () => {
-      cancelled = true;
-      audio.pause();
-      audioRef.current = null;
-    };
-  }, [ringtone?.src, target]);
+    if (!alarmKey || !ringtone?.src) return;
+    startPillAlarm({
+      key: alarmKey,
+      src: ringtone.src,
+      onBlocked: () => setSoundBlocked(true),
+      onPlaying: () => setSoundBlocked(false),
+    });
+    return () => stopPillAlarm(alarmKey);
+  }, [alarmKey, ringtone?.src]);
+
+  // Signing out or unmounting the app must not leave a tone running.
+  useEffect(() => () => stopPillAlarm(), []);
 
   async function markTaken() {
     if (!target) return;
@@ -242,15 +238,28 @@ export default function PillReminderRinger() {
     }
   }
 
-  async function enableSound() {
+  async function skipDose() {
+    if (!target) return;
+    setBusy("skip");
     try {
-      if (audioRef.current) {
-        await audioRef.current.play();
-        setSoundBlocked(false);
-      }
-    } catch {
-      toast.error("This browser is blocking sound until you interact with the page.");
+      await recordDose({
+        reminderId: target.reminderId as Id<"pill_reminders">,
+        scheduledFor: target.scheduledFor,
+        status: "skipped",
+      });
+      toast.success("Marked as skipped");
+      setTarget(null);
+    } catch (error: any) {
+      toast.error(error?.message ?? "Could not skip this dose");
+    } finally {
+      setBusy(null);
     }
+  }
+
+  async function enableSound() {
+    const started = await resumePillAlarm();
+    if (started) setSoundBlocked(false);
+    else toast.error("This browser is blocking sound until you interact with the page.");
   }
 
   if (!target) return null;
@@ -262,7 +271,13 @@ export default function PillReminderRinger() {
 
   return (
     <Dialog open onOpenChange={(open) => (!open ? setTarget(null) : undefined)}>
-      <DialogContent className="sm:max-w-md">
+      {/* Closing the sheet is the only way to silence the alarm, so it must be
+          an explicit Stop — never a stray tap outside or a Back key. */}
+      <DialogContent
+        className="sm:max-w-md"
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Bell className="size-5 animate-pulse text-primary" />
@@ -277,7 +292,7 @@ export default function PillReminderRinger() {
         <p className="text-sm text-muted-foreground">
           {soundBlocked
             ? "Your browser blocked the ringtone. Tap below to play it, or use the buttons to record this dose."
-            : "Ringing until you choose an action."}
+            : "Ringing continuously until you choose Taken, Snooze, Skip or Stop."}
         </p>
 
         {soundBlocked && (
@@ -321,12 +336,25 @@ export default function PillReminderRinger() {
             <Clock className="size-4" /> Snooze 30 min
           </Button>
           <Button
+            variant="outline"
+            className="gap-2"
+            onClick={skipDose}
+            disabled={busy !== null}
+          >
+            {busy === "skip" ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <SkipForward className="size-4" />
+            )}
+            Skip
+          </Button>
+          <Button
             variant="ghost"
-            className="gap-2 text-muted-foreground"
+            className="col-span-2 gap-2 text-muted-foreground"
             onClick={() => setTarget(null)}
             disabled={busy !== null}
           >
-            <Square className="size-4" /> Stop
+            <Square className="size-4" /> Stop the sound
           </Button>
         </div>
       </DialogContent>
