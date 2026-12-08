@@ -283,7 +283,13 @@ export const replaceEndpoint = internalMutation({
 export const enqueueEventPush = internalMutation({
   args: {
     userId: v.id("users"),
-    kind: v.union(v.literal("order"), v.literal("campaign"), v.literal("system")),
+    kind: v.union(
+      v.literal("order"),
+      v.literal("campaign"),
+      v.literal("system"),
+      v.literal("pill_reminder"),
+      v.literal("restock"),
+    ),
     dedupeKey: v.string(),
     title: v.string(),
     body: v.string(),
@@ -291,6 +297,10 @@ export const enqueueEventPush = internalMutation({
     tag: v.optional(v.string()),
     orderId: v.optional(v.id("orders")),
     campaignId: v.optional(v.id("message_campaigns")),
+    /** Service-worker hint, e.g. "pill_reminder" for reminder action buttons. */
+    pushType: v.optional(v.string()),
+    /** Restock request whose own pushStatus should follow this event. */
+    availabilityNotificationId: v.optional(v.id("availability_notifications")),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -320,6 +330,8 @@ export const enqueueEventPush = internalMutation({
       tag: args.tag,
       orderId: args.orderId,
       campaignId: args.campaignId,
+      pushType: args.pushType,
+      availabilityNotificationId: args.availabilityNotificationId,
       status: "queued",
       sentCount: 0,
       failedCount: 0,
@@ -327,6 +339,16 @@ export const enqueueEventPush = internalMutation({
       createdAt: now,
       updatedAt: now,
     });
+    if (args.availabilityNotificationId) {
+      const request = await ctx.db.get(args.availabilityNotificationId);
+      if (request) {
+        await ctx.db.patch(args.availabilityNotificationId, {
+          pushStatus: "queued",
+          pushEventId,
+          pushRequestedAt: now,
+        });
+      }
+    }
     await ctx.scheduler.runAfter(0, internal.pushDelivery.sendEventPush, {
       pushEventId,
     });
@@ -352,6 +374,7 @@ export const getEventPushTarget = internalQuery({
       body: event.body,
       url: event.url,
       tag: event.tag ?? null,
+      pushType: event.pushType ?? null,
       campaignId: event.campaignId ?? null,
       subscriptions: subscriptions.map((row: any) => ({
         _id: row._id,
@@ -374,14 +397,37 @@ export const completeEventPush = internalMutation({
   handler: async (ctx, args) => {
     const event = await ctx.db.get(args.pushEventId);
     if (!event) return { success: false };
+    const status =
+      args.sentCount > 0 ? "sent" : args.failedCount > 0 ? "failed" : "skipped";
     await ctx.db.patch(args.pushEventId, {
-      status:
-        args.sentCount > 0 ? "sent" : args.failedCount > 0 ? "failed" : "skipped",
+      status,
       sentCount: args.sentCount,
       failedCount: args.failedCount,
       skippedCount: args.skippedCount,
       updatedAt: Date.now(),
     });
+
+    // Restock requests follow the real provider result, so a created in-app
+    // record is never mistaken for a delivered notification.
+    if (event.availabilityNotificationId) {
+      const request = await ctx.db.get(event.availabilityNotificationId);
+      if (request) {
+        const pushStatus =
+          args.sentCount > 0
+            ? "accepted"
+            : args.failedCount > 0
+              ? "failed"
+              : args.skippedCount > 0
+                ? "invalid_subscription"
+                : "skipped";
+        await ctx.db.patch(event.availabilityNotificationId, {
+          pushStatus,
+          pushCompletedAt: Date.now(),
+          pushSentCount: args.sentCount,
+          pushFailedCount: args.failedCount,
+        });
+      }
+    }
     return { success: true };
   },
 });

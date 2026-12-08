@@ -19,6 +19,7 @@ import LoginMessagePopup from "@/components/LoginMessagePopup";
 import CartHandoff from "@/components/CartHandoff";
 import PushClickTracker from "@/components/PushClickTracker";
 import NotificationIntroPrompt from "@/components/notifications/NotificationIntroPrompt";
+import PillReminderRinger from "@/components/notifications/PillReminderRinger";
 import RouteLoading from "@/components/RouteLoading";
 import { registerPushServiceWorker } from "@/lib/pushClient";
 import { AppThemeProvider } from "@/components/theme/AppThemeProvider";
@@ -1018,6 +1019,8 @@ createRoot(document.getElementById("root")!).render(
           <LoginMessagePopup />
           {/* One-time push introduction after sign-in, homepage/dashboard only */}
           <NotificationIntroPrompt />
+          {/* Rings a due medicine's sound and offers Taken / Snooze / Stop */}
+          <PillReminderRinger />
           {/* Global floating AI assistant — one instance, customer side only */}
           <AIChatbotFloat />
           {/* Mobile-only bottom navigation — hidden on desktop/laptop (`md:hidden`) */}

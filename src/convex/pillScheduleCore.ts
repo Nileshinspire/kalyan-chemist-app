@@ -11,6 +11,11 @@
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const MAX_PILL_TIMES = 6;
 export const MIN_PILL_TIME_GAP_MINUTES = 30;
+
+/** Snooze bounds. The value is clamped, never trusted from the client. */
+export const SNOOZE_DEFAULT_MINUTES = 10;
+export const SNOOZE_MIN_MINUTES = 5;
+export const SNOOZE_MAX_MINUTES = 60;
 /** A due dose is notified only within this window, so a stale cron run can never
  *  flood the customer with every slot of the day. */
 export const PILL_NOTIFY_WINDOW_MS = 90 * 60 * 1000;
@@ -168,6 +173,13 @@ export function formatSlotTime(slot: number, timezoneOffsetMinutes: number): str
   return `${String(local.getUTCHours()).padStart(2, "0")}:${String(
     local.getUTCMinutes(),
   ).padStart(2, "0")}`;
+}
+
+export function resolveSnoozeMinutes(value: number | null | undefined): number {
+  const minutes = Number.isFinite(value) ? Math.round(value as number) : SNOOZE_DEFAULT_MINUTES;
+  if (minutes < SNOOZE_MIN_MINUTES) return SNOOZE_MIN_MINUTES;
+  if (minutes > SNOOZE_MAX_MINUTES) return SNOOZE_MAX_MINUTES;
+  return minutes;
 }
 
 export function validateTimezoneOffset(minutes: number): number {

@@ -14,6 +14,7 @@ type Row = Record<string, any>;
 function makeCtx(tables: Record<string, Row[]>) {
   let sequence = 0;
   const inserted: { table: string; doc: Row }[] = [];
+  const scheduled: { delayMs: number; args: Row }[] = [];
   const data: Record<string, Row[]> = Object.fromEntries(
     Object.entries(tables).map(([table, rows]) => [table, rows.map((row) => ({ ...row }))]),
   );
@@ -53,17 +54,26 @@ function makeCtx(tables: Record<string, Row[]>) {
           },
         };
         build(q);
+        const rows = () =>
+          (data[table] ?? []).filter((row) =>
+            conditions.every(({ field, value }) => row[field] === value),
+          );
         return {
-          collect: async () =>
-            (data[table] ?? []).filter((row) =>
-              conditions.every(({ field, value }) => row[field] === value),
-            ),
+          collect: async () => rows(),
+          take: async (limit: number) => rows().slice(0, limit),
         };
       },
     }),
   };
 
-  return { ctx: { db } as any, data, inserted };
+  const scheduler = {
+    runAfter: async (delayMs: number, _reference: unknown, args: Row) => {
+      scheduled.push({ delayMs, args });
+      return `scheduled_${scheduled.length}`;
+    },
+  };
+
+  return { ctx: { db, scheduler } as any, data, inserted, scheduled };
 }
 
 describe("restock alerts", () => {
@@ -132,6 +142,62 @@ describe("restock alerts", () => {
 
     expect((await notifyRestockWaiters(ctx, PRODUCT_ID)).notified).toBe(0);
     expect(inserted).toHaveLength(0);
+  });
+
+  it("queues a real Web Push for each waiting customer with a device", async () => {
+    const { ctx, scheduled, data } = makeCtx({
+      products: [product],
+      availability_notifications: [
+        { _id: "a1", userId: "u1", productId: "p1", productName: product.name, status: "waiting" },
+        { _id: "a2", userId: "u2", productId: "p1", productName: product.name, status: "waiting" },
+      ],
+      push_subscriptions: [
+        { _id: "d1", userId: "u1", endpoint: "https://push.example/1" },
+        { _id: "d2", userId: "u2", endpoint: "https://push.example/2" },
+      ],
+      notifications: [],
+    });
+
+    const result = await notifyRestockWaiters(ctx, PRODUCT_ID);
+
+    expect(result).toMatchObject({ notified: 2, queued: 2, noDevice: 0 });
+    expect(scheduled).toHaveLength(2);
+    expect(scheduled[0].args).toMatchObject({
+      userId: "u1",
+      kind: "restock",
+      dedupeKey: "restock:p1:a1",
+      url: "/products/metformin-500",
+      pushType: "restock",
+      availabilityNotificationId: "a1",
+    });
+    expect(scheduled[1].args.dedupeKey).toBe("restock:p1:a2");
+    expect(data.availability_notifications[0].pushStatus).toBe("queued");
+    // In-app records exist, but the push status stays separate from them.
+    expect(data.availability_notifications[0].status).toBe("notified");
+
+    // A repeated restock call must not queue the same event twice.
+    await notifyRestockWaiters(ctx, PRODUCT_ID);
+    expect(scheduled).toHaveLength(2);
+  });
+
+  it("reports no_device instead of pretending a customer was pushed", async () => {
+    const { ctx, scheduled, data } = makeCtx({
+      products: [product],
+      availability_notifications: [
+        { _id: "a1", userId: "u1", productId: "p1", productName: product.name, status: "waiting" },
+      ],
+      push_subscriptions: [],
+      notifications: [],
+    });
+
+    const result = await notifyRestockWaiters(ctx, PRODUCT_ID);
+
+    expect(result).toMatchObject({ notified: 1, queued: 0, noDevice: 1 });
+    expect(scheduled).toHaveLength(0);
+    expect(data.availability_notifications[0]).toMatchObject({
+      status: "notified",
+      pushStatus: "no_device",
+    });
   });
 
   it("never sends more than one notification to a customer with legacy duplicate rows", async () => {

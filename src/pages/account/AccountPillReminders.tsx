@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
@@ -41,11 +41,15 @@ import {
   Clock,
   Info,
   Loader2,
+  Music,
   Pencil,
   Pill,
+  Play,
   Plus,
   SkipForward,
+  Square,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -55,6 +59,13 @@ import {
   formatSlotTime,
   localDayStartMs,
 } from "@/convex/pillScheduleCore";
+import {
+  BUILT_IN_RINGTONES,
+  DEFAULT_RINGTONE_ID,
+  ringtoneById,
+  ringtoneLabelFor,
+  validateRingtoneFile,
+} from "@/convex/pillRingtoneCore";
 
 const MAX_TIMES = 6;
 
@@ -69,6 +80,8 @@ type Reminder = {
   endDate?: number;
   timezoneOffsetMinutes: number;
   isActive: boolean;
+  ringtoneId?: string;
+  ringtoneAudioFileName?: string;
   createdAt: number;
 };
 
@@ -125,6 +138,12 @@ type FormState = {
   times: string[];
   startDate: string;
   endDate: string;
+  ringtoneId: string;
+  /**
+   * undefined = keep the saved audio as it is, null = remove it,
+   * object = a newly uploaded file waiting to be saved with the reminder.
+   */
+  audio: { fileId: string; fileName: string; previewUrl: string } | null | undefined;
 };
 
 const EMPTY_FORM = (memberId = ""): FormState => ({
@@ -134,6 +153,8 @@ const EMPTY_FORM = (memberId = ""): FormState => ({
   times: ["09:00"],
   startDate: todayInputValue(),
   endDate: "",
+  ringtoneId: DEFAULT_RINGTONE_ID,
+  audio: undefined,
 });
 
 export default function AccountPillReminders() {
@@ -145,16 +166,28 @@ export default function AccountPillReminders() {
   const updateReminder = useMutation(api.pillReminders.update);
   const removeReminder = useMutation(api.pillReminders.remove);
   const recordDose = useMutation(api.pillReminders.recordDose);
+  const snoozeDose = useMutation(api.pillReminders.snoozeDose);
+  const generateRingtoneUploadUrl = useMutation(api.pillReminders.generateRingtoneUploadUrl);
 
   const [now, setNow] = useState(() => Date.now());
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Reminder | null>(null);
+  // Sound of the reminder being edited (custom uploads need a signed URL).
+  const editingRingtone = useQuery(
+    api.pillReminders.ringtoneFor,
+    editing ? { reminderId: editing._id } : "skip",
+  );
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Reminder | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [recordingKey, setRecordingKey] = useState<string | null>(null);
+  const [snoozingKey, setSnoozingKey] = useState<string | null>(null);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [previewing, setPreviewing] = useState<string | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Keep "today" and due states current without refetching the schedule.
   useEffect(() => {
@@ -188,8 +221,78 @@ export default function AccountPillReminders() {
         reminder.endDate !== undefined
           ? timestampToInput(reminder.endDate, reminder.timezoneOffsetMinutes)
           : "",
+      ringtoneId: reminder.ringtoneId ?? DEFAULT_RINGTONE_ID,
+      audio: undefined,
     });
     setDialogOpen(true);
+  }
+
+  function stopPreview() {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current = null;
+    }
+    setPreviewing(null);
+  }
+
+  /** Preview is client-side only; nothing is saved until the reminder is saved. */
+  function previewSound(key: string, src: string | null | undefined) {
+    if (!src) {
+      toast.error("That sound is not available on this device.");
+      return;
+    }
+    if (previewing === key) {
+      stopPreview();
+      return;
+    }
+    stopPreview();
+    const audio = new Audio(src);
+    audio.onended = () => {
+      previewAudioRef.current = null;
+      setPreviewing(null);
+    };
+    audio
+      .play()
+      .then(() => {
+        previewAudioRef.current = audio;
+        setPreviewing(key);
+      })
+      .catch(() =>
+        toast.error("This browser blocked the preview. Tap the play button again."),
+      );
+  }
+
+  async function handleAudioUpload(file: File) {
+    try {
+      // Same limits the backend enforces, checked before a byte is uploaded.
+      const validated = validateRingtoneFile({
+        fileName: file.name,
+        fileType: file.type,
+        fileSize: file.size,
+      });
+      setUploadingAudio(true);
+      const uploadUrl = await generateRingtoneUploadUrl({});
+      const response = await fetch(uploadUrl, {
+        method: "POST",
+        headers: { "Content-Type": validated.mimeType },
+        body: file,
+      });
+      if (!response.ok) throw new Error("The audio upload failed. Please try again.");
+      const { storageId } = (await response.json()) as { storageId: string };
+      const previewUrl = URL.createObjectURL(file);
+      setForm((prev) => {
+        if (prev.audio?.previewUrl) URL.revokeObjectURL(prev.audio.previewUrl);
+        return {
+          ...prev,
+          audio: { fileId: storageId, fileName: validated.fileName, previewUrl },
+        };
+      });
+      toast.success("Audio uploaded — save the reminder to use it");
+    } catch (error: any) {
+      toast.error(error?.message ?? "Could not upload that audio file");
+    } finally {
+      setUploadingAudio(false);
+    }
   }
 
   async function handleSave() {
@@ -231,6 +334,14 @@ export default function AccountPillReminders() {
           memberId: form.memberId
             ? (form.memberId as Id<"family_members">)
             : null,
+          ringtoneId: form.ringtoneId,
+          // `undefined` keeps the saved audio; `null` removes it.
+          ...(form.audio === undefined
+            ? {}
+            : {
+                ringtoneAudioFileId: form.audio ? (form.audio.fileId as any) : null,
+                ringtoneAudioFileName: form.audio?.fileName,
+              }),
         });
         toast.success("Pill reminder updated");
       } else {
@@ -244,9 +355,14 @@ export default function AccountPillReminders() {
           memberId: form.memberId
             ? (form.memberId as Id<"family_members">)
             : undefined,
+          ringtoneId: form.ringtoneId,
+          ringtoneAudioFileId: form.audio ? (form.audio.fileId as any) : undefined,
+          ringtoneAudioFileName: form.audio?.fileName,
         });
         toast.success("Pill reminder created");
       }
+      stopPreview();
+      if (form.audio?.previewUrl) URL.revokeObjectURL(form.audio.previewUrl);
       setDialogOpen(false);
     } catch (error: any) {
       toast.error(error?.message ?? "Could not save the reminder");
@@ -278,6 +394,23 @@ export default function AccountPillReminders() {
       toast.error(error?.message ?? "Could not delete the reminder");
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function handleSnooze(reminder: Reminder, scheduledFor: number) {
+    const key = `${reminder._id}:${scheduledFor}`;
+    setSnoozingKey(key);
+    try {
+      const result = await snoozeDose({
+        reminderId: reminder._id,
+        scheduledFor,
+        minutes: 10,
+      });
+      toast.success(`Snoozed for ${result?.minutes ?? 10} minutes`);
+    } catch (error: any) {
+      toast.error(error?.message ?? "Could not snooze this dose");
+    } finally {
+      setSnoozingKey(null);
     }
   }
 
@@ -324,8 +457,10 @@ export default function AccountPillReminders() {
         <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <p className="text-xs leading-relaxed text-muted-foreground">
           Enter the medicine and times exactly as your doctor prescribed them — we never
-          suggest a medicine, dose or frequency. Reminders appear as website
-          notifications; browser alerts are not guaranteed while the website is closed.
+          suggest a medicine, dose or frequency. Reminders arrive as real push
+          notifications on devices that allowed them, even with the tab closed on
+          supported browsers. The ringtone plays while Kalyan Chemist is open; when the
+          app is closed, your phone plays its normal notification sound.
         </p>
       </div>
 
@@ -426,7 +561,7 @@ export default function AccountPillReminders() {
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {reminder.times.map((time) => (
                       <span
                         key={time}
@@ -435,6 +570,13 @@ export default function AccountPillReminders() {
                         {to12Hour(time)}
                       </span>
                     ))}
+                    <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <Music className="size-3" />
+                      {ringtoneLabelFor({
+                        ringtoneId: reminder.ringtoneId,
+                        ringtoneAudioFileName: reminder.ringtoneAudioFileName,
+                      })}
+                    </span>
                   </div>
 
                   {reminder.isActive && (
@@ -498,6 +640,20 @@ export default function AccountPillReminders() {
                                         <Check className="size-3" />
                                       )}
                                       Taken
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 gap-1 px-2 text-xs text-muted-foreground"
+                                      disabled={snoozingKey !== null}
+                                      onClick={() => handleSnooze(reminder, dose.scheduledFor)}
+                                    >
+                                      {snoozingKey === `${reminder._id}:${dose.scheduledFor}` ? (
+                                        <Loader2 className="size-3 animate-spin" />
+                                      ) : (
+                                        <Clock className="size-3" />
+                                      )}
+                                      Snooze
                                     </Button>
                                     <Button
                                       size="sm"
@@ -706,6 +862,148 @@ export default function AccountPillReminders() {
                     <Plus className="size-3.5" /> Add time
                   </Button>
                 )}
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-border/60 p-3">
+              <div className="space-y-1">
+                <Label>Reminder sound</Label>
+                <p className="text-[11px] text-muted-foreground">
+                  Each medicine can have its own sound. It rings while Kalyan Chemist is
+                  open; with the app closed your phone uses its normal notification sound.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Select
+                  value={form.ringtoneId}
+                  onValueChange={(value) =>
+                    setForm((prev) => ({ ...prev, ringtoneId: value }))
+                  }
+                >
+                  <SelectTrigger className="flex-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BUILT_IN_RINGTONES.map((ringtone) => (
+                      <SelectItem key={ringtone.id} value={ringtone.id}>
+                        {ringtone.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={`Preview ${ringtoneById(form.ringtoneId).label}`}
+                  onClick={() => previewSound(form.ringtoneId, ringtoneById(form.ringtoneId).src)}
+                >
+                  {previewing === form.ringtoneId ? (
+                    <Square className="size-4" />
+                  ) : (
+                    <Play className="size-4" />
+                  )}
+                </Button>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {ringtoneById(form.ringtoneId).description}
+              </p>
+
+              <div className="rounded-xl border border-border/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-foreground">
+                      Your own audio (optional)
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      {form.audio === undefined
+                        ? editing?.ringtoneAudioFileName
+                          ? `${editing.ringtoneAudioFileName} — saved`
+                          : "No uploaded audio"
+                        : form.audio === null
+                          ? "Uploaded audio will be removed when you save"
+                          : form.audio.fileName}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {form.audio ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Preview uploaded audio"
+                          onClick={() => previewSound("custom", form.audio!.previewUrl)}
+                        >
+                          {previewing === "custom" ? (
+                            <Square className="size-4" />
+                          ) : (
+                            <Play className="size-4" />
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Remove uploaded audio"
+                          onClick={() => {
+                            if (form.audio?.previewUrl) {
+                              URL.revokeObjectURL(form.audio.previewUrl);
+                            }
+                            stopPreview();
+                            setForm((prev) => ({ ...prev, audio: null }));
+                          }}
+                        >
+                          <X className="size-4" />
+                        </Button>
+                      </>
+                    ) : form.audio === undefined && editingRingtone?.kind === "custom" ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Preview saved audio"
+                        onClick={() => previewSound("saved", editingRingtone.src)}
+                      >
+                        {previewing === "saved" ? (
+                          <Square className="size-4" />
+                        ) : (
+                          <Play className="size-4" />
+                        )}
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      disabled={uploadingAudio}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      {uploadingAudio ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="size-3.5" />
+                      )}
+                      {form.audio ? "Replace" : "Upload"}
+                    </Button>
+                  </div>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".mp3,.m4a,.wav,.ogg,audio/mpeg,audio/mp4,audio/wav"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) handleAudioUpload(file);
+                  }}
+                />
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  MP3, M4A, WAV or OGG · up to 2 MB · private to your account.
+                </p>
               </div>
             </div>
 

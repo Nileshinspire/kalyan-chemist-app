@@ -124,18 +124,86 @@ self.addEventListener("push", (event) => {
     data: {
       url: targetUrl(payload.url),
       pushId: payload.pushId || null,
+      type: payload.type || null,
     },
     lang: "en-IN",
   };
   if (payload.image) options.image = payload.image;
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  // Pill reminders are actionable: Taken / Snooze / Stop straight from the
+  // notification shade, and they stay on screen until the customer acts.
+  const isPillReminder = payload.type === "pill_reminder";
+  if (isPillReminder) {
+    options.requireInteraction = true;
+    options.renotify = true;
+    options.vibrate = [300, 150, 300, 150, 300];
+    options.actions = [
+      { action: "taken", title: "Taken" },
+      { action: "snooze", title: "Snooze 10m" },
+      { action: "stop", title: "Stop" },
+    ];
+  }
+
+  event.waitUntil(
+    (async () => {
+      await self.registration.showNotification(title, options);
+      // A page that is already open can ring the selected sound and show the
+      // Taken / Snooze / Stop sheet. Browsers never let a push message play
+      // custom audio on its own, so this is the only in-app ringtone path.
+      if (!isPillReminder) return;
+      try {
+        const windows = await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true,
+        });
+        for (const client of windows) {
+          client.postMessage({
+            type: "KC_PILL_REMINDER_PUSH",
+            payload: { ...payload, url: targetUrl(payload.url) },
+          });
+        }
+      } catch {
+        // The OS notification above is still shown.
+      }
+    })()
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const data = event.notification.data || {};
+  const action = event.action || "";
+
+  // "Stop" only silences the alarm: it records nothing and opens nothing.
+  if (data.type === "pill_reminder" && action === "stop") {
+    event.waitUntil(
+      (async () => {
+        try {
+          const windows = await self.clients.matchAll({
+            type: "window",
+            includeUncontrolled: true,
+          });
+          for (const client of windows) {
+            client.postMessage({
+              type: "KC_PILL_REMINDER_STOP",
+              url: data.url || null,
+            });
+          }
+        } catch {
+          // Nothing else to stop.
+        }
+      })()
+    );
+    return;
+  }
+
   let url = data.url || targetUrl(DEFAULT_URL);
+  if (
+    data.type === "pill_reminder" &&
+    (action === "taken" || action === "snooze")
+  ) {
+    url += `${url.includes("?") ? "&" : "?"}action=${encodeURIComponent(action)}`;
+  }
   if (data.pushId) {
     url += `${url.includes("?") ? "&" : "?"}push=${encodeURIComponent(data.pushId)}`;
   }

@@ -11,9 +11,10 @@ import { useAuth } from "@/context/AuthContext";
 /**
  * "Notify Me When Available" — shown only while a product is out of stock.
  *
- * The subscription is a website notification only (no WhatsApp or email) and
- * is scoped to the signed-in customer. The backend rejects duplicates, so the
- * button is safe to press twice.
+ * The subscription sends a real push notification to the customer's registered
+ * devices through the shared push pipeline (no WhatsApp or email), and is scoped
+ * to the signed-in customer. The backend rejects duplicates, so the button is
+ * safe to press twice.
  */
 export function StockAlertButton({
   productId,
@@ -115,7 +116,7 @@ export function StockAlertButton({
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/[0.04] px-3 py-2.5">
         <BellRing className="size-4 shrink-0 text-primary" />
         <p className="min-w-0 flex-1 text-xs text-foreground">
-          You&apos;ll get a website notification when{" "}
+          We&apos;ll notify your device when{" "}
           <span className="font-medium">{productName}</span> is back in stock.
         </p>
         <Button
@@ -152,7 +153,7 @@ export function StockAlertButton({
         Notify Me When Available
       </Button>
       <p className="text-[11px] text-muted-foreground">
-        We&apos;ll send a notification on this website only — no WhatsApp or email.
+        We&apos;ll send a device notification when it is back — no WhatsApp or email.
       </p>
     </div>
   );

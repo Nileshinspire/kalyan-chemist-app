@@ -1,16 +1,27 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { query, mutation, internalMutation } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import {
-  dueSlotForReminder,
-  formatSlotTime,
   localDayStartMs,
   normalizeDateBoundary,
   normalizePillTimes,
+  resolveSnoozeMinutes,
   slotsForLocalDay,
   todayDoseSlots,
   validateTimezoneOffset,
 } from "./pillScheduleCore";
+import {
+  fileNameForMimeType,
+  resolveRingtoneId,
+  ringtoneById,
+  validateRingtoneFile,
+} from "./pillRingtoneCore";
+import {
+  fireSnooze,
+  runDuePillReminders,
+  type PillPushEnqueue,
+} from "./pillReminderDispatchCore";
 
 const HISTORY_LIMIT = 200;
 
@@ -45,6 +56,92 @@ function cleanDoctorSchedule(value: string | undefined): string | undefined {
     throw new Error("Doctor-prescribed schedule must be 200 characters or fewer.");
   }
   return trimmed;
+}
+
+/**
+ * Validate the selected reminder sound. Built-in ids are whitelisted (an
+ * unknown value falls back to the default instead of ringing silence) and a
+ * custom upload is checked against the file Convex actually stored — size and
+ * content type — not the values the browser claimed.
+ */
+async function resolveRingtoneSelection(
+  ctx: any,
+  input: { ringtoneId?: string | null; audioFileId?: any; audioFileName?: string | null },
+) {
+  const ringtoneId = resolveRingtoneId(input.ringtoneId);
+  if (!input.audioFileId) {
+    return { ringtoneId, audio: null as null | { fileId: any; fileName: string; mimeType: string } };
+  }
+
+  const metadata = await ctx.db.system.get(input.audioFileId);
+  if (!metadata) {
+    throw new Error("The audio upload did not complete. Please upload the file again.");
+  }
+  const validated = validateRingtoneFile({
+    fileName: input.audioFileName || fileNameForMimeType(metadata.contentType),
+    fileType: metadata.contentType,
+    fileSize: metadata.size,
+  });
+  return {
+    ringtoneId,
+    audio: {
+      fileId: input.audioFileId,
+      fileName: validated.fileName,
+      mimeType: validated.mimeType,
+    },
+  };
+}
+
+/** A dose that is taken/skipped, a schedule edit or a pause silences snoozes. */
+async function cancelPendingSnoozes(ctx: any, reminderId: any, originalSlot?: number) {
+  const rows = await ctx.db
+    .query("pill_reminder_snoozes")
+    .withIndex("by_reminder", (q: any) => q.eq("reminderId", reminderId))
+    .collect();
+  for (const row of rows) {
+    if (row.status !== "pending") continue;
+    if (originalSlot !== undefined && row.originalSlot !== originalSlot) continue;
+    await ctx.db.patch(row._id, { status: "cancelled" });
+  }
+}
+
+/** The one shared push enqueue path used by due doses and snoozes. */
+function enqueuePillPush(ctx: any): PillPushEnqueue {
+  return (request) =>
+    ctx.scheduler.runAfter(0, internal.pushSubscriptions.enqueueEventPush, {
+      userId: request.userId,
+      kind: "pill_reminder" as const,
+      dedupeKey: request.dedupeKey,
+      title: request.title,
+      body: request.body,
+      url: request.url,
+      tag: request.tag,
+      pushType: request.pushType,
+    });
+}
+
+/** What this reminder will actually play, owner-only. */
+async function describeRingtone(ctx: any, reminder: any) {
+  const builtin = ringtoneById(reminder.ringtoneId);
+  let url: string | null = null;
+  if (reminder.ringtoneAudioFileId) {
+    try {
+      url = await ctx.storage.getUrl(reminder.ringtoneAudioFileId);
+    } catch {
+      // A deleted upload must fall back to the built-in sound, not fail.
+      url = null;
+    }
+  }
+  return {
+    kind: url ? ("custom" as const) : ("builtin" as const),
+    builtinId: builtin.id,
+    label: url ? reminder.ringtoneAudioFileName ?? builtin.label : builtin.label,
+    src: url ?? builtin.src,
+    hasCustomAudio: Boolean(reminder.ringtoneAudioFileId),
+    fallbackToBuiltin: Boolean(reminder.ringtoneAudioFileId && !url),
+    medicineName: reminder.medicineName,
+    timezoneOffsetMinutes: reminder.timezoneOffsetMinutes,
+  };
 }
 
 // ── List the signed-in customer's own pill reminders ──
@@ -89,6 +186,9 @@ export const create = mutation({
     timezoneOffsetMinutes: v.number(),
     notes: v.optional(v.string()),
     memberId: v.optional(v.id("family_members")),
+    ringtoneId: v.optional(v.string()),
+    ringtoneAudioFileId: v.optional(v.id("_storage")),
+    ringtoneAudioFileName: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireUser(ctx);
@@ -106,6 +206,11 @@ export const create = mutation({
     }
 
     const memberId = await validateMember(ctx, userId, args.memberId);
+    const ringtone = await resolveRingtoneSelection(ctx, {
+      ringtoneId: args.ringtoneId,
+      audioFileId: args.ringtoneAudioFileId,
+      audioFileName: args.ringtoneAudioFileName,
+    });
     const now = Date.now();
     const id = await ctx.db.insert("pill_reminders", {
       userId,
@@ -118,6 +223,10 @@ export const create = mutation({
       timezoneOffsetMinutes: offset,
       isActive: true,
       notes: args.notes?.trim() || undefined,
+      ringtoneId: ringtone.ringtoneId,
+      ringtoneAudioFileId: ringtone.audio?.fileId,
+      ringtoneAudioFileName: ringtone.audio?.fileName,
+      ringtoneAudioMimeType: ringtone.audio?.mimeType,
       createdAt: now,
       updatedAt: now,
     });
@@ -138,6 +247,9 @@ export const update = mutation({
     isActive: v.optional(v.boolean()),
     notes: v.optional(v.string()),
     memberId: v.optional(v.union(v.id("family_members"), v.null())),
+    ringtoneId: v.optional(v.string()),
+    ringtoneAudioFileId: v.optional(v.union(v.id("_storage"), v.null())),
+    ringtoneAudioFileName: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireUser(ctx);
@@ -150,6 +262,31 @@ export const update = mutation({
     }
 
     const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    const previousAudioFileId = reminder.ringtoneAudioFileId;
+    let nextAudioFileId: any = previousAudioFileId;
+
+    if (args.ringtoneId !== undefined) {
+      patch.ringtoneId = resolveRingtoneId(args.ringtoneId);
+    }
+    if (args.ringtoneAudioFileId !== undefined) {
+      if (args.ringtoneAudioFileId === null) {
+        nextAudioFileId = undefined;
+        patch.ringtoneAudioFileId = undefined;
+        patch.ringtoneAudioFileName = undefined;
+        patch.ringtoneAudioMimeType = undefined;
+      } else {
+        const ringtone = await resolveRingtoneSelection(ctx, {
+          ringtoneId: args.ringtoneId ?? reminder.ringtoneId,
+          audioFileId: args.ringtoneAudioFileId,
+          audioFileName: args.ringtoneAudioFileName,
+        });
+        nextAudioFileId = ringtone.audio!.fileId;
+        patch.ringtoneAudioFileId = ringtone.audio!.fileId;
+        patch.ringtoneAudioFileName = ringtone.audio!.fileName;
+        patch.ringtoneAudioMimeType = ringtone.audio!.mimeType;
+        patch.ringtoneId = ringtone.ringtoneId;
+      }
+    }
 
     if (args.medicineName !== undefined) {
       patch.medicineName = cleanMedicineName(args.medicineName);
@@ -162,6 +299,10 @@ export const update = mutation({
       // The schedule changed, so a slot already notified under the old times
       // must not block the new ones.
       patch.lastNotifiedSlot = undefined;
+    }
+    if (args.times !== undefined || args.isActive === false) {
+      // Editing or pausing a schedule must also silence pending snoozes.
+      await cancelPendingSnoozes(ctx, args.reminderId);
     }
     if (args.startDate !== undefined) {
       patch.startDate = normalizeDateBoundary(args.startDate, reminder.timezoneOffsetMinutes);
@@ -189,6 +330,13 @@ export const update = mutation({
     }
 
     await ctx.db.patch(args.reminderId, patch);
+    if (previousAudioFileId && previousAudioFileId !== nextAudioFileId) {
+      try {
+        await ctx.storage.delete(previousAudioFileId);
+      } catch {
+        // Replacing the sound must not fail because the old object expired.
+      }
+    }
     return { success: true };
   },
 });
@@ -210,6 +358,22 @@ export const remove = mutation({
       .collect();
     for (const event of events) {
       if (event.userId === userId) await ctx.db.delete(event._id);
+    }
+
+    const snoozes = await ctx.db
+      .query("pill_reminder_snoozes")
+      .withIndex("by_reminder", (q: any) => q.eq("reminderId", args.reminderId))
+      .collect();
+    for (const snooze of snoozes) {
+      if (snooze.userId === userId) await ctx.db.delete(snooze._id);
+    }
+
+    if (reminder.ringtoneAudioFileId) {
+      try {
+        await ctx.storage.delete(reminder.ringtoneAudioFileId);
+      } catch {
+        // The reminder is still removed if its audio was already gone.
+      }
     }
 
     await ctx.db.delete(args.reminderId);
@@ -261,6 +425,8 @@ export const recordDose = mutation({
         status: args.status,
         recordedAt: Date.now(),
       });
+      // A recorded dose must stop ringing: drop any snooze for this slot.
+      await cancelPendingSnoozes(ctx, args.reminderId, args.scheduledFor);
       return { success: true, id: existing._id, updated: true };
     }
 
@@ -271,6 +437,7 @@ export const recordDose = mutation({
       status: args.status,
       recordedAt: Date.now(),
     });
+    await cancelPendingSnoozes(ctx, args.reminderId, args.scheduledFor);
     return { success: true, id, updated: false };
   },
 });
@@ -310,61 +477,105 @@ export const history = query({
   },
 });
 
-// ── Cron: create a website notification for each due dose ──
-// Idempotent: a slot is only notified once regardless of how often this runs.
+// ── Private preview of the sound this reminder will play (owner only) ──
+export const ringtoneFor = query({
+  args: { reminderId: v.id("pill_reminders") },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return null;
+    const reminder = await ctx.db.get(args.reminderId);
+    // Another customer's reminder must look like it does not exist.
+    if (!reminder || reminder.userId !== userId) return null;
+    return await describeRingtone(ctx, reminder);
+  },
+});
+
+/** Secure upload URL for custom reminder audio (signed-in customer only). */
+export const generateRingtoneUploadUrl = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await requireUser(ctx);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+// ── Snooze one dose by N minutes (5–60, default 10) ──
+export const snoozeDose = mutation({
+  args: {
+    reminderId: v.id("pill_reminders"),
+    scheduledFor: v.number(),
+    minutes: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireUser(ctx);
+
+    const reminder = await ctx.db.get(args.reminderId);
+    if (!reminder || reminder.userId !== userId) {
+      throw new Error("Reminder not found");
+    }
+    if (!reminder.isActive) throw new Error("This reminder is paused.");
+    if (!Number.isFinite(args.scheduledFor)) throw new Error("Invalid dose time");
+
+    const validSlots = slotsForLocalDay(reminder, args.scheduledFor);
+    if (!validSlots.includes(args.scheduledFor)) {
+      throw new Error("That dose does not match this reminder's schedule.");
+    }
+
+    const recorded = await ctx.db
+      .query("pill_reminder_events")
+      .withIndex("by_reminder_slot", (q) =>
+        q.eq("reminderId", args.reminderId).eq("scheduledFor", args.scheduledFor),
+      )
+      .first();
+    if (recorded) {
+      throw new Error("This dose is already recorded as taken or skipped.");
+    }
+
+    // One pending snooze per dose: a second tap replaces the first.
+    await cancelPendingSnoozes(ctx, args.reminderId, args.scheduledFor);
+
+    const minutes = resolveSnoozeMinutes(args.minutes);
+    const now = Date.now();
+    const snoozedUntil = now + minutes * 60 * 1000;
+    const snoozeId = await ctx.db.insert("pill_reminder_snoozes", {
+      userId,
+      reminderId: args.reminderId,
+      originalSlot: args.scheduledFor,
+      snoozedUntil,
+      status: "pending",
+      minutes,
+      createdAt: now,
+    });
+
+    // Exact-time alert; the every-15-minutes cron is the durable fallback.
+    await ctx.scheduler.runAfter(minutes * 60 * 1000, internal.pillReminders.fireSnoozeNow, {
+      snoozeId,
+    });
+
+    return { success: true, snoozeId, snoozedUntil, minutes };
+  },
+});
+
+/** Exact-time snooze runner. Idempotent through the snooze row status. */
+export const fireSnoozeNow = internalMutation({
+  args: { snoozeId: v.id("pill_reminder_snoozes") },
+  handler: async (ctx, args) => {
+    const snooze = await ctx.db.get(args.snoozeId);
+    if (!snooze) return { result: "skipped" as const };
+    const now = Date.now();
+    if (snooze.snoozedUntil > now + 5_000) return { result: "skipped" as const };
+    const result = await fireSnooze(ctx, snooze, now, enqueuePillPush(ctx));
+    return { result };
+  },
+});
+
+// ── Cron: deliver each due dose exactly once ──
+// Creates the in-app notification and enqueues the real device push through
+// the shared pipeline. Idempotent: `lastNotifiedSlot`, the recorded-dose
+// history and snooze statuses make repeated runs no-ops.
 export const processDue = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const now = Date.now();
-    const reminders = await ctx.db
-      .query("pill_reminders")
-      .withIndex("by_isActive", (q) => q.eq("isActive", true))
-      .collect();
-
-    let notified = 0;
-    for (const reminder of reminders) {
-      const slot = dueSlotForReminder(reminder, now);
-      if (slot === null) continue;
-
-      // If the customer already recorded this dose, do not notify for it.
-      const recorded = await ctx.db
-        .query("pill_reminder_events")
-        .withIndex("by_reminder_slot", (q) =>
-          q.eq("reminderId", reminder._id).eq("scheduledFor", slot),
-        )
-        .first();
-
-      if (!recorded) {
-        const time = formatSlotTime(slot, reminder.timezoneOffsetMinutes);
-        const schedule = reminder.doctorSchedule
-          ? ` (${reminder.doctorSchedule})`
-          : "";
-        const member = reminder.memberId
-          ? await ctx.db.get(reminder.memberId)
-          : null;
-        await ctx.db.insert("notifications", {
-          userId: reminder.userId,
-          type: "system",
-          title: `Pill reminder: ${reminder.medicineName}`,
-          body: `It is ${time} — time for ${member ? `${member.name}'s ` : ""}${reminder.medicineName}${schedule}. Mark it Taken or Skipped in your Pill Reminders.`,
-          read: false,
-          link: "/account/pill-reminders",
-          metadata: JSON.stringify({
-            kind: "pill_reminder",
-            pillReminderId: reminder._id,
-            scheduledFor: slot,
-          }),
-          createdAt: now,
-        });
-        notified++;
-      }
-
-      await ctx.db.patch(reminder._id, {
-        lastNotifiedSlot: slot,
-        updatedAt: now,
-      });
-    }
-
-    return { notified, checked: reminders.length };
+    return await runDuePillReminders(ctx, Date.now(), enqueuePillPush(ctx));
   },
 });

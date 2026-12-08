@@ -79,6 +79,7 @@ function buildPayload(input: {
   tag?: string | null;
   image?: string | null;
   pushId?: string | null;
+  type?: string | null;
 }) {
   return JSON.stringify({
     title: clipPreview(input.title) || "Kalyan Chemist",
@@ -92,6 +93,8 @@ function buildPayload(input: {
     icon: "/icons/icon-192.png",
     badge: "/icons/icon-192.png",
     pushId: input.pushId || undefined,
+    // "pill_reminder" makes the service worker add Taken/Snooze/Stop actions.
+    type: input.type || undefined,
   });
 }
 
@@ -155,13 +158,18 @@ export const sendEventPush = internalAction({
     }
 
     const urgency: "high" | "normal" =
-      target.kind === "order" ? "high" : "normal";
+      target.kind === "order" ||
+      target.kind === "pill_reminder" ||
+      target.kind === "restock"
+        ? "high"
+        : "normal";
     const payload = buildPayload({
       title: target.title,
       body: target.body,
       url: target.url,
       tag: target.tag,
       pushId: String(target.pushEventId),
+      type: target.pushType,
     });
 
     let sent = 0;
