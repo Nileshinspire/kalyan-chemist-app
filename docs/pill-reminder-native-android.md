@@ -11,10 +11,11 @@ is built or planned in this repository yet.
 | Scheduled dose detection | Convex cron every 15 min + `lastNotifiedSlot` guard; 90-minute due window |
 | Real background push | Web Push (VAPID + `aes128gcm`), shared `pushDelivery` worker |
 | Push while tab closed | Yes, on browsers whose push service supports it (Chrome/Edge/Android; iOS 16.4+ only for a Home Screen installed PWA) |
-| Ringtone selection | Six bundled WAV tones, per medicine |
+| Ringtone selection | Nine bundled WAV tones (8 s, seamlessly loopable), per medicine |
 | Custom music upload | MP3/M4A/WAV/OGG up to 2 MB in Convex file storage, private to the owner |
+| Alarm playback (app open) | Rings continuously until Taken / Snooze / Skip / Stop. `src/lib/pillAlarm.ts` owns one audio element per reminder, restarts it at every file boundary, re-arms a 1 s watchdog and resumes after an unintended pause or when the app becomes visible again |
 | Custom music playback | Only while a page is open. A closed app or the OS shade uses the system notification sound; no website can replace it |
-| Action buttons | `Taken`, `Snooze 10m`, `Stop` on the notification (Android Chrome); the in-app sheet offers Taken / Snooze 10 / Snooze 30 / Stop |
+| Action buttons | `Taken`, `Snooze 10m`, `Stop` on the notification (Android Chrome); the in-app sheet offers Taken / Snooze 10 / Snooze 30 / Skip / Stop, and refuses to close on an outside tap or Back key |
 | Snooze persistence | `pill_reminder_snoozes` row + exact `scheduler.runAfter`, with the cron as fallback |
 | Timezone changes | Times are stored as local `HH:MM` plus the reminder's UTC offset; slots are recomputed from that offset, so travel does not shift the schedule |
 
@@ -65,4 +66,9 @@ uploaded file).
   never that the device displayed it.
 - Custom audio cannot ring from the notification shade; only the system sound
   plays there.
+- A browser page that is hidden, backgrounded, closed or behind a locked screen
+  has no guaranteed audio: Android and iOS may pause or drop media playback, and
+  a Web Push cannot start a page. The app therefore rings continuously only
+  while its page is alive; otherwise the notification is the alert. No website
+  can turn a system notification into a repeating alarm.
 - iOS custom sounds would require a native app with bundled sound files.

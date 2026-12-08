@@ -459,8 +459,9 @@ export default function AccountPillReminders() {
           Enter the medicine and times exactly as your doctor prescribed them — we never
           suggest a medicine, dose or frequency. Reminders arrive as real push
           notifications on devices that allowed them, even with the tab closed on
-          supported browsers. The ringtone plays while Kalyan Chemist is open; when the
-          app is closed, your phone plays its normal notification sound.
+          supported browsers. While Kalyan Chemist is open, the ringtone keeps looping
+          until you choose Taken, Snooze, Skip or Stop; when the app is closed, your phone
+          plays its normal notification sound.
         </p>
       </div>
 
@@ -869,8 +870,9 @@ export default function AccountPillReminders() {
               <div className="space-y-1">
                 <Label>Reminder sound</Label>
                 <p className="text-[11px] text-muted-foreground">
-                  Each medicine can have its own sound. It rings while Kalyan Chemist is
-                  open; with the app closed your phone uses its normal notification sound.
+                  Each medicine can have its own sound. It rings repeatedly while Kalyan
+                  Chemist is open until you handle the reminder; with the app closed your
+                  phone uses its normal notification sound.
                 </p>
               </div>
 
