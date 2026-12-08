@@ -1177,6 +1177,8 @@ const schema = defineSchema(
         v.literal("order"),
         v.literal("campaign"),
         v.literal("system"),
+        v.literal("pill_reminder"),
+        v.literal("restock"),
       ),
       dedupeKey: v.string(),
       title: v.string(),
@@ -1185,6 +1187,10 @@ const schema = defineSchema(
       tag: v.optional(v.string()),
       campaignId: v.optional(v.id("message_campaigns")),
       orderId: v.optional(v.id("orders")),
+      /** Service-worker hint: "pill_reminder" adds Taken/Snooze/Stop actions. */
+      pushType: v.optional(v.string()),
+      /** Restock request this push belongs to, so its own status can be updated. */
+      availabilityNotificationId: v.optional(v.id("availability_notifications")),
       status: v.string(),
       sentCount: v.number(),
       failedCount: v.number(),
@@ -1524,6 +1530,18 @@ const schema = defineSchema(
         v.literal("sms"),
         v.literal("email"),
       )),
+      /**
+       * Real Web Push progress for this restock event. `status` only records
+       * that the in-app record was created; this field tracks what the push
+       * provider actually did: queued / accepted / failed /
+       * invalid_subscription / no_device / skipped.
+       */
+      pushStatus: v.optional(v.string()),
+      pushEventId: v.optional(v.id("push_events")),
+      pushRequestedAt: v.optional(v.number()),
+      pushCompletedAt: v.optional(v.number()),
+      pushSentCount: v.optional(v.number()),
+      pushFailedCount: v.optional(v.number()),
       createdAt: v.number(),
     })
       .index("by_product", ["productId"])
@@ -1801,6 +1819,12 @@ const schema = defineSchema(
       notes: v.optional(v.string()),
       /** Epoch ms of the last dose slot a website notification was created for. */
       lastNotifiedSlot: v.optional(v.number()),
+      /** Selected built-in ringtone id (see pillRingtoneCore). */
+      ringtoneId: v.optional(v.string()),
+      /** Customer-uploaded audio, stored in Convex file storage. */
+      ringtoneAudioFileId: v.optional(v.id("_storage")),
+      ringtoneAudioFileName: v.optional(v.string()),
+      ringtoneAudioMimeType: v.optional(v.string()),
       createdAt: v.number(),
       updatedAt: v.number(),
     })
@@ -1821,6 +1845,31 @@ const schema = defineSchema(
       .index("by_user_recorded", ["userId", "recordedAt"])
       .index("by_reminder", ["reminderId"])
       .index("by_reminder_slot", ["reminderId", "scheduledFor"]),
+
+    // Snoozed doses. A snooze never replaces the original Taken/Skipped
+    // history: it only asks the same shared push pipeline for another alert at
+    // a later absolute time. `status` keeps it idempotent when both the exact
+    // scheduler and the cron safety net fire.
+    pill_reminder_snoozes: defineTable({
+      userId: v.id("users"),
+      reminderId: v.id("pill_reminders"),
+      /** The original dose slot this snooze belongs to (epoch ms). */
+      originalSlot: v.number(),
+      /** Absolute time the next alert should fire (epoch ms). */
+      snoozedUntil: v.number(),
+      status: v.union(
+        v.literal("pending"),
+        v.literal("fired"),
+        v.literal("cancelled"),
+      ),
+      minutes: v.number(),
+      createdAt: v.number(),
+      firedAt: v.optional(v.number()),
+    })
+      .index("by_user", ["userId"])
+      .index("by_reminder", ["reminderId"])
+      .index("by_reminder_slot", ["reminderId", "originalSlot"])
+      .index("by_status_until", ["status", "snoozedUntil"]),
 
     // ── Proactive Refill Suggestions (customer-confirmed) ──
     // Additive companion to `refill_reminders`: a suggestion never replaces or

@@ -56,7 +56,7 @@ describe("Notify Me When Available", () => {
     waitingState.value = true;
     renderButton();
 
-    expect(document.body.textContent).toMatch(/website notification when/i);
+    expect(document.body.textContent).toMatch(/notify your device when/i);
     expect(document.body.textContent).toMatch(/Metformin 500 mg/);
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
 
