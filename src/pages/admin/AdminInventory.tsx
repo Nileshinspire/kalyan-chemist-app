@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
+import { useSearchParams } from "react-router";
 import { api } from "@/convex/_generated/api";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
@@ -65,9 +66,16 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
+const INVENTORY_FILTERS = ["all", "in_stock", "low_stock", "out_of_stock"];
+
 export default function AdminInventory() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<string>("all");
+  // Dashboard cards deep-link here with ?filter=low_stock / out_of_stock.
+  const [filter, setFilter] = useState<string>(() => {
+    const value = searchParams.get("filter");
+    return value && INVENTORY_FILTERS.includes(value) ? value : "all";
+  });
   const [threshold, setThreshold] = useState(10);
   const [adjustDialogOpen, setAdjustDialogOpen] = useState(false);
   const [adjustProduct, setAdjustProduct] = useState<any>(null);
@@ -79,6 +87,15 @@ export default function AdminInventory() {
   const [batchesProduct, setBatchesProduct] = useState<any>(null);
   const [thresholdDialogOpen, setThresholdDialogOpen] = useState(false);
   const [newThreshold, setNewThreshold] = useState(10);
+
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    if (filter === "all") next.delete("filter");
+    else next.set("filter", filter);
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [filter, searchParams, setSearchParams]);
 
   const products = useQuery(api.adminInventory.list, {
     search: search || undefined,

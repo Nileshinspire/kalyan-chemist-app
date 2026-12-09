@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import {
   Dialog,
@@ -56,7 +57,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
-import { AnimatePresence } from "framer-motion";
 import { FamilySlidePanel } from "@/components/family/FamilyScreens";
 import { HealthPulseArt } from "@/components/family/FamilyUI";
 import { CheckCircle2, CircleSlash, ChevronRight } from "lucide-react";
@@ -73,6 +73,11 @@ type MeasurementType = {
 };
 
 type AdminView = "members" | "readings" | "reports" | "customers" | null;
+
+type PanelFilter =
+  | { kind: "member"; value: string; label: string }
+  | { kind: "customer"; value: string; label: string }
+  | null;
 
 type NewTypeForm = {
   label: string;
@@ -171,6 +176,41 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
   );
 
   const [view, setView] = useState<AdminView>(null);
+  const [panelFilter, setPanelFilter] = useState<PanelFilter>(null);
+
+  function openView(next: Exclude<AdminView, null>) {
+    setPanelFilter(null);
+    setView(next);
+  }
+
+  /** A member row opens that member's reading activity. */
+  function openMemberReadings(memberName: string) {
+    setPanelFilter({ kind: "member", value: memberName, label: memberName });
+    setView("readings");
+  }
+
+  /** A customer row opens only that family's members. */
+  function openCustomerMembers(customer: { ownerId: string; name: string }) {
+    setPanelFilter({ kind: "customer", value: customer.ownerId, label: customer.name });
+    setView("members");
+  }
+
+  function rowActionProps(label: string, action: () => void) {
+    return {
+      role: "button" as const,
+      tabIndex: 0,
+      onClick: action,
+      onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          action();
+        }
+      },
+      "aria-label": label,
+      className:
+        "cursor-pointer transition-colors hover:bg-primary/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30",
+    };
+  }
   const adminMembers = useQuery(
     api.adminHealthTracker.getMembers,
     view === "members" ? {} : "skip",
@@ -187,6 +227,15 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
     api.adminHealthTracker.getActiveCustomers,
     view === "customers" ? {} : "skip",
   );
+
+  const membersShown =
+    panelFilter?.kind === "customer"
+      ? (adminMembers ?? []).filter((member) => member.ownerId === panelFilter.value)
+      : adminMembers;
+  const readingsShown =
+    panelFilter?.kind === "member"
+      ? (adminReadings ?? []).filter((reading) => reading.memberName === panelFilter.value)
+      : adminReadings;
 
   const [familyHealthEnabled, setFamilyHealthEnabled] = useState(
     settings.familyHealthEnabled,
@@ -457,13 +506,13 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
               key: "families",
               label: "Families created",
               value: stats?.totalFamilies ?? 0,
-              onClick: () => setView("customers"),
+              onClick: () => openView("customers"),
             },
             {
               key: "members",
               label: "Members added",
               value: stats?.totalMembers ?? 0,
-              onClick: () => setView("members"),
+              onClick: () => openView("members"),
             },
             {
               key: "refills",
@@ -484,14 +533,18 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
               <p className="mt-1 truncate text-[9.5px] text-muted-foreground">{kpi.label}</p>
             </button>
           ))}
-          <div className="min-w-0 rounded-2xl bg-[#0b4d3c] p-3.5 text-white">
+          <button
+            type="button"
+            onClick={() => navigateAdmin("/admin/refills")}
+            className="min-w-0 rounded-2xl bg-[#0b4d3c] p-3.5 text-left text-white transition-colors hover:bg-[#0a4233] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          >
             <p className="text-[21px] font-semibold leading-none tracking-tight tabular-nums">
               {reorderPct}%
             </p>
             <p className="mt-1 truncate text-[9.5px] text-emerald-100/80">
               Reorders from reminders
             </p>
-          </div>
+          </button>
         </div>
 
         <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
@@ -671,7 +724,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                     <button
                       key={item.key}
                       type="button"
-                      onClick={() => setView(item.key)}
+                      onClick={() => openView(item.key)}
                       className="rounded-md bg-muted px-1.5 py-1 text-[8.5px] font-semibold text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
                     >
                       {item.label}
@@ -688,7 +741,6 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
           Every prescription action is logged (who, when).
         </p>
 
-        <AnimatePresence initial={false} mode="wait">
         {view && (
           <FamilySlidePanel key={view}>
           <Card className="overflow-hidden rounded-2xl border-primary/20 shadow-sm">
@@ -705,9 +757,9 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                       {viewTitle}
                       <span className="rounded-full bg-primary/[0.08] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-primary ring-1 ring-inset ring-primary/10">
                         {view === "members"
-                          ? adminMembers?.length ?? 0
+                          ? membersShown?.length ?? 0
                           : view === "readings"
-                            ? adminReadings?.length ?? 0
+                            ? readingsShown?.length ?? 0
                             : view === "reports"
                               ? adminReports?.length ?? 0
                               : adminCustomers?.length ?? 0}
@@ -720,13 +772,30 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                           ? "Report metadata only. Private report files are never exposed to administrators."
                           : "Live records from the Family Health database."}
                     </p>
+                    {panelFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setPanelFilter(null)}
+                        className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full bg-primary/[0.08] px-2 py-0.5 text-[10px] font-semibold text-primary ring-1 ring-inset ring-primary/15 transition-colors hover:bg-primary/[0.14]"
+                        aria-label={`Clear filter for ${panelFilter.label}`}
+                      >
+                        <span className="truncate">
+                          {panelFilter.kind === "member" ? "Readings for" : "Members of"}{" "}
+                          {panelFilter.label}
+                        </span>
+                        <X className="size-3 shrink-0" />
+                      </button>
+                    )}
                   </div>
                 </div>
                 <Button
                   variant="outline"
                   size="sm"
                   className="h-9 gap-1.5 rounded-xl border-border/70 text-[11px] transition-transform hover:-translate-x-0.5"
-                  onClick={() => setView(null)}
+                  onClick={() => {
+                    setView(null);
+                    setPanelFilter(null);
+                  }}
                 >
                   <ArrowLeft className="size-3.5" /> Back
                 </Button>
@@ -734,13 +803,15 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
             </CardHeader>
             <CardContent>
               {view === "members" &&
-                (adminMembers === undefined ? (
+                (membersShown === undefined ? (
                   <div className="flex justify-center py-10">
                     <Loader2 className="size-5 animate-spin text-primary" />
                   </div>
-                ) : adminMembers.length === 0 ? (
+                ) : membersShown.length === 0 ? (
                   <p className="py-10 text-center text-sm text-muted-foreground">
-                    No family member profiles have been created yet.
+                    {panelFilter?.kind === "customer"
+                      ? "This customer has not added any family members yet."
+                      : "No family member profiles have been created yet."}
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
@@ -755,8 +826,13 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {adminMembers.map((member) => (
-                          <TableRow key={member._id} className="transition-colors hover:bg-primary/[0.025]">
+                        {membersShown.map((member) => (
+                          <TableRow
+                            key={member._id}
+                            {...rowActionProps(`View readings for ${member.name}`, () =>
+                              openMemberReadings(member.name),
+                            )}
+                          >
                             <TableCell>
                               <p className="text-sm font-medium">{member.name}</p>
                               <p className="text-[11px] capitalize text-muted-foreground">
@@ -780,13 +856,15 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                 ))}
 
               {view === "readings" &&
-                (adminReadings === undefined ? (
+                (readingsShown === undefined ? (
                   <div className="flex justify-center py-10">
                     <Loader2 className="size-5 animate-spin text-primary" />
                   </div>
-                ) : adminReadings.length === 0 ? (
+                ) : readingsShown.length === 0 ? (
                   <p className="py-10 text-center text-sm text-muted-foreground">
-                    No readings recorded yet.
+                    {panelFilter?.kind === "member"
+                      ? "This member has not recorded any readings yet."
+                      : "No readings recorded yet."}
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
@@ -801,8 +879,14 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {adminReadings.map((reading) => (
-                          <TableRow key={reading._id} className="transition-colors hover:bg-primary/[0.025]">
+                        {readingsShown.map((reading) => (
+                          <TableRow
+                            key={reading._id}
+                            {...rowActionProps(
+                              `Filter readings by ${reading.memberName}`,
+                              () => openMemberReadings(reading.memberName),
+                            )}
+                          >
                             <TableCell className="text-sm">{formatDate(reading.recordedAt)}</TableCell>
                             <TableCell>
                               <p className="text-sm">{reading.memberName}</p>
@@ -892,7 +976,12 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                       </TableHeader>
                       <TableBody>
                         {adminCustomers.map((customer) => (
-                          <TableRow key={customer.ownerId} className="transition-colors hover:bg-primary/[0.025]">
+                          <TableRow
+                            key={customer.ownerId}
+                            {...rowActionProps(`View members of ${customer.name}`, () =>
+                              openCustomerMembers(customer),
+                            )}
+                          >
                             <TableCell>
                               <p className="text-sm font-medium">{customer.name}</p>
                               <p className="text-[11px] text-muted-foreground">
@@ -915,7 +1004,6 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
           </Card>
           </FamilySlidePanel>
         )}
-        </AnimatePresence>
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <Card className="rounded-2xl border-border/60 shadow-sm">
@@ -987,7 +1075,7 @@ function AdminFamilyHealthEditor({ settings }: { settings: AdminSettings }) {
                   <CalendarDays className="size-3.5 text-primary" />
                   {stats?.readingsLast30Days ?? 0} readings in the last 30 days
                 </span>
-                <Button variant="ghost" size="sm" onClick={() => setView("readings")}>
+                <Button variant="ghost" size="sm" onClick={() => openView("readings")}>
                   View activity
                 </Button>
               </div>

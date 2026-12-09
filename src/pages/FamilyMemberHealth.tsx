@@ -275,9 +275,6 @@ export default function FamilyMemberHealth() {
     return slots.sort((a, b) => a.scheduledFor - b.scheduledFor);
   }, [memberReminders, doseStatus]);
 
-  const nextDose = todayDoses.find(
-    (slot) => !slot.status && slot.scheduledFor >= Date.now() - 2 * 60 * 1000,
-  ) ?? todayDoses.find((slot) => !slot.status) ?? null;
   const completedDoses = todayDoses.filter((slot) => slot.status === "taken").length;
 
   const activeTypes = types.filter((type) => type.isActive !== false);
@@ -667,7 +664,8 @@ export default function FamilyMemberHealth() {
                 <div className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card">
                   {todayDoses.map((dose) => {
                     const key = `${dose.reminder._id}:${dose.scheduledFor}`;
-                    const due = dose.scheduledFor <= Date.now() + 2 * 60 * 1000;
+                    // A dose can be marked taken at any time on its scheduled day,
+                    // so an un-taken dose today is due regardless of its time.
                     return (
                       <div key={key} className="flex min-w-0 items-center gap-2 px-3 py-2.5">
                         <span
@@ -677,9 +675,7 @@ export default function FamilyMemberHealth() {
                               ? "bg-primary"
                               : dose.status === "skipped"
                                 ? "bg-muted-foreground/40"
-                                : due
-                                  ? "bg-amber-400"
-                                  : "bg-primary/30"
+                                : "bg-amber-400"
                           }`}
                         />
                         <div className="min-w-0 flex-1">
@@ -690,7 +686,7 @@ export default function FamilyMemberHealth() {
                             · {dose.reminder.medicineName}
                           </p>
                           <p className="text-[9px] capitalize text-muted-foreground">
-                            {dose.status ?? (due ? "Due now" : "Upcoming")}
+                            {dose.status ?? (dose.isPast ? "Due now" : "Due today")}
                           </p>
                         </div>
                         {!dose.status && (
@@ -1126,7 +1122,8 @@ export default function FamilyMemberHealth() {
                 <ol className="mt-2.5 space-y-2">
                   {todayDoses.map((dose) => {
                     const key = `${dose.reminder._id}:${dose.scheduledFor}`;
-                    const due = dose.scheduledFor <= Date.now() + 2 * 60 * 1000;
+                    // Same-day rule: any un-taken dose today can be marked taken,
+                    // not only the ones within a two-minute window.
                     const status = dose.status;
                     return (
                       <li
@@ -1140,9 +1137,7 @@ export default function FamilyMemberHealth() {
                               ? "bg-primary"
                               : status === "skipped"
                                 ? "bg-muted-foreground/30"
-                                : due
-                                  ? "bg-amber-400"
-                                  : "bg-primary/20"
+                                : "bg-amber-400"
                           }`}
                         />
                         <div className="min-w-0 flex-1">
@@ -1154,7 +1149,7 @@ export default function FamilyMemberHealth() {
                               variant={status === "taken" ? "secondary" : "outline"}
                               className="h-4 px-1.5 text-[9px] capitalize"
                             >
-                              {status ?? (due ? "due" : "upcoming")}
+                              {status ?? (dose.isPast ? "Due now" : "Due today")}
                             </Badge>
                           </div>
                           <p className="mt-0.5 text-[9.5px] text-muted-foreground">
