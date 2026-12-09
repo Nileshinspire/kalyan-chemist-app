@@ -32,7 +32,7 @@ crons.interval(
 // (guarded by `lastNotifiedSlot` and the recorded-dose history).
 crons.interval(
   "pill reminder due doses",
-  { minutes: 1 },
+  { minutes: 5 },
   internal.pillReminders.processDue,
   {}
 );
