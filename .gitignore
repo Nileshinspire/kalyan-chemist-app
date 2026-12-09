@@ -1,4 +1,17 @@
 .env.local
 node_modules
 dist
-src/convex/_generated
+
+# Private data backups (see docs/BACKUP-AND-MIGRATION.md)
+backups/
+
+# Temporary patch/bundle files and QA screenshots
+*.bundle
+*.patch
+qa/
+test-results/
+shot-*.png
+qa-hero-desktop.png
+h375.json
+h430.json
+spot2.mjs

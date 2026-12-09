@@ -1,0 +1,9 @@
+{
+  "entrypoint": "index.js",
+  "compatibilityDate": "2026-12-06",
+  "modules": [
+    { "name": "index.js", "type": "esm", "path": "./sites-worker.js" }
+  ],
+  "assetsDirectory": "./dist",
+  "spa": true
+}

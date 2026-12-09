@@ -17,6 +17,16 @@ All relevant files live in the 'src' directory.
 
 Use bun for the package manager.
 
+## Backup, restore and migration
+
+See [docs/BACKUP-AND-MIGRATION.md](docs/BACKUP-AND-MIGRATION.md) for the full
+runbook: requirements, environment variables, backend deploy, database and file
+backup, restore steps, external services, builder dependencies and the GitHub
+workflow. Environment variable names are listed in `.env.example`.
+
+Back up the database and files with `bash scripts/backup-convex.sh`.
+The output holds customer data. Keep it private and out of Git.
+
 ## Setup
 
 This project is set up already and running on a cloud environment, as well as a convex development in the sandbox.
