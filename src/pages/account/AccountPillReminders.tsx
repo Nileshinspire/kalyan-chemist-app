@@ -66,6 +66,7 @@ import {
   ringtoneLabelFor,
   validateRingtoneFile,
 } from "@/convex/pillRingtoneCore";
+import { usePushNotifications } from "@/hooks/usePushNotifications";
 
 const MAX_TIMES = 6;
 
@@ -168,6 +169,9 @@ export default function AccountPillReminders() {
   const recordDose = useMutation(api.pillReminders.recordDose);
   const snoozeDose = useMutation(api.pillReminders.snoozeDose);
   const generateRingtoneUploadUrl = useMutation(api.pillReminders.generateRingtoneUploadUrl);
+  // Reminders outside the app are push notifications, so the customer must be
+  // told when this device cannot receive them.
+  const push = usePushNotifications();
 
   const [now, setNow] = useState(() => Date.now());
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -464,6 +468,48 @@ export default function AccountPillReminders() {
           plays its normal notification sound.
         </p>
       </div>
+
+      {push.status === "denied" && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-700" />
+          <p className="text-xs leading-relaxed text-amber-900">
+            Notifications are blocked for this site, so reminders cannot reach your
+            notification panel. Allow notifications for Kalyan Chemist in your browser
+            settings. The in-app alarm still works while this page is open.
+          </p>
+        </div>
+      )}
+      {(push.status === "off" || push.status === "unconfigured") && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-700" />
+            <p className="text-xs leading-relaxed text-amber-900">
+              {push.status === "off"
+                ? "Notifications are off on this device, so a reminder only rings here while the app is open. Turn them on to get reminders when the app is closed."
+                : "Push notifications are not configured on the server yet, so reminders only ring while the app is open."}
+            </p>
+          </div>
+          {push.status === "off" && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={push.busy}
+              onClick={() => push.enable()}
+            >
+              {push.busy ? <Loader2 className="size-3.5 animate-spin" /> : "Turn on"}
+            </Button>
+          )}
+        </div>
+      )}
+      {push.status === "unsupported" && (
+        <div className="flex items-start gap-2 rounded-xl border border-border/60 bg-muted/40 px-3 py-2.5">
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            This browser cannot receive push notifications. On iPhone, add Kalyan Chemist
+            to the Home Screen first (iOS 16.4 or newer). The in-app alarm still works.
+          </p>
+        </div>
+      )}
 
       {reminders.length === 0 ? (
         <Card className="border-dashed">

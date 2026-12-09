@@ -8,7 +8,13 @@ import {
   validateRingtoneFile,
 } from "@/convex/pillRingtoneCore";
 import { resolveSnoozeMinutes } from "@/convex/pillScheduleCore";
-import { runDuePillReminders, fireSnooze } from "@/convex/pillReminderDispatchCore";
+import {
+  deliverDueSlot,
+  overdueSlotForReminder,
+  runDuePillReminders,
+  fireSnooze,
+  PILL_MISSED_CATCHUP_MS,
+} from "@/convex/pillReminderDispatchCore";
 
 type Row = Record<string, any>;
 
@@ -243,6 +249,68 @@ describe("pill reminder push dispatch", () => {
     expect(result.notified).toBe(0);
     expect(pushes).toHaveLength(0);
     expect(data.notifications ?? []).toHaveLength(0);
+  });
+
+  it("delivers the same dose once even when the exact run and the cron both fire", async () => {
+    const { ctx, data } = makeCtx({ pill_reminders: [reminder()], pill_reminder_events: [] });
+    const pushes: any[] = [];
+    const enqueue = async (request: any) => {
+      pushes.push(request);
+    };
+    const slot = NOW - 30_000;
+
+    const exact = await deliverDueSlot(ctx, data.pill_reminders[0], slot, NOW, enqueue);
+    const cron = await runDuePillReminders(ctx, NOW + 40, enqueue);
+
+    expect(exact.delivered).toBe(true);
+    expect(cron.notified).toBe(0);
+    expect(pushes).toHaveLength(1);
+    expect(data.notifications).toHaveLength(1);
+  });
+
+  it("reports a dose that passed with no notification once, as a missed dose", async () => {
+    // 09:00 dose, backend reachable again at 12:00: outside the notify window.
+    const late = Date.UTC(2026, 0, 5, 12, 0, 0);
+    const { ctx, data } = makeCtx({ pill_reminders: [reminder()], pill_reminder_events: [] });
+    const pushes: any[] = [];
+    const enqueue = async (request: any) => {
+      pushes.push(request);
+    };
+
+    expect(overdueSlotForReminder(data.pill_reminders[0], late)).toBe(
+      Date.UTC(2026, 0, 5, 9, 0, 0),
+    );
+    const first = await runDuePillReminders(ctx, late, enqueue);
+    const second = await runDuePillReminders(ctx, late + 60_000, enqueue);
+
+    expect(first.notified).toBe(1);
+    expect(second.notified).toBe(0);
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0].dedupeKey).toBe(`pill:r1:${Date.UTC(2026, 0, 5, 9, 0, 0)}:missed`);
+    expect(pushes[0].body).toMatch(/^Missed reminder — it was 09:00/);
+    expect(JSON.parse(data.notifications[0].metadata).missed).toBe(true);
+  });
+
+  it("does not report a dose as missed for a reminder created after it was due", async () => {
+    const late = Date.UTC(2026, 0, 5, 12, 0, 0);
+    const { ctx, data } = makeCtx({
+      pill_reminders: [reminder({ createdAt: Date.UTC(2026, 0, 5, 10, 0, 0) })],
+      pill_reminder_events: [],
+    });
+    const pushes: any[] = [];
+
+    const result = await runDuePillReminders(ctx, late, async (request) => {
+      pushes.push(request);
+    });
+
+    expect(result.notified).toBe(0);
+    expect(pushes).toHaveLength(0);
+  });
+
+  it("stops catching up after the missed-dose limit", () => {
+    const veryLate = Date.UTC(2026, 0, 5, 9, 0, 0) + PILL_MISSED_CATCHUP_MS + 60_000;
+    const row = reminder();
+    expect(overdueSlotForReminder(row, veryLate)).toBeNull();
   });
 
   it("fires a snoozed reminder once with its own tag and dedupe key", async () => {

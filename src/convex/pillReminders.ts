@@ -4,8 +4,10 @@ import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import {
   localDayStartMs,
+  nextDoseAfter,
   normalizeDateBoundary,
   normalizePillTimes,
+  reminderCoversTimestamp,
   resolveSnoozeMinutes,
   slotsForLocalDay,
   todayDoseSlots,
@@ -18,7 +20,9 @@ import {
   validateRingtoneFile,
 } from "./pillRingtoneCore";
 import {
+  deliverDueSlot,
   fireSnooze,
+  PILL_MISSED_CATCHUP_MS,
   runDuePillReminders,
   type PillPushEnqueue,
 } from "./pillReminderDispatchCore";
@@ -118,6 +122,24 @@ function enqueuePillPush(ctx: any): PillPushEnqueue {
       tag: request.tag,
       pushType: request.pushType,
     });
+}
+
+/**
+ * Book the exact-time run for this reminder's next dose.
+ *
+ * The every-minute cron is the safety net, not the clock: without this the
+ * reminder would fire on the next cron tick, up to a minute or more late (and
+ * before this fix, up to 15 minutes late). The scheduled run reschedules the
+ * following dose itself, so a daily schedule keeps chaining without a cron.
+ */
+async function scheduleNextDose(ctx: any, reminder: any): Promise<number | null> {
+  const next = nextDoseAfter(reminder, Date.now() + 500);
+  if (next === null) return null;
+  await ctx.scheduler.runAt(next, internal.pillReminders.fireDoseNow, {
+    reminderId: reminder._id,
+    scheduledFor: next,
+  });
+  return next;
 }
 
 /** What this reminder will actually play, owner-only. */
@@ -231,6 +253,10 @@ export const create = mutation({
       updatedAt: now,
     });
 
+    // Exact-time run for the first due dose (the cron stays as the fallback).
+    const created = await ctx.db.get(id);
+    if (created) await scheduleNextDose(ctx, created);
+
     return { success: true, id };
   },
 });
@@ -330,6 +356,10 @@ export const update = mutation({
     }
 
     await ctx.db.patch(args.reminderId, patch);
+    // Times, dates or the pause switch can all move the next dose, so the
+    // exact-time run is booked again from the saved row.
+    const updated = await ctx.db.get(args.reminderId);
+    if (updated) await scheduleNextDose(ctx, updated);
     if (previousAudioFileId && previousAudioFileId !== nextAudioFileId) {
       try {
         await ctx.storage.delete(previousAudioFileId);
@@ -569,13 +599,62 @@ export const fireSnoozeNow = internalMutation({
   },
 });
 
-// ── Cron: deliver each due dose exactly once ──
+// ── Exact-time run for one scheduled dose ──
+// The scheduler books this at the dose's own timestamp. It re-checks the saved
+// schedule first, so an edited or paused reminder can never ring from a stale
+// booking, and `deliverDueSlot` makes a cron run at the same moment harmless.
+export const fireDoseNow = internalMutation({
+  args: { reminderId: v.id("pill_reminders"), scheduledFor: v.number() },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const reminder = await ctx.db.get(args.reminderId);
+    if (!reminder || !reminder.isActive) return { result: "paused" as const };
+    if (!Number.isFinite(args.scheduledFor)) return { result: "skipped" as const };
+    if (!reminderCoversTimestamp(reminder, args.scheduledFor)) {
+      return { result: "out_of_window" as const };
+    }
+    // The customer may have edited the times after this run was booked.
+    if (!slotsForLocalDay(reminder, args.scheduledFor).includes(args.scheduledFor)) {
+      return { result: "stale" as const };
+    }
+    // A very late run (deployment, paused backend) is already covered by the
+    // cron's missed-dose path; do not announce an old slot twice.
+    if (now - args.scheduledFor > PILL_MISSED_CATCHUP_MS) {
+      return { result: "expired" as const };
+    }
+
+    const result = await deliverDueSlot(
+      ctx,
+      reminder,
+      args.scheduledFor,
+      now,
+      enqueuePillPush(ctx),
+    );
+
+    if (result.delivered) {
+      const refreshed = await ctx.db.get(args.reminderId);
+      if (refreshed) await scheduleNextDose(ctx, refreshed);
+    }
+
+    return { result: result.delivered ? ("notified" as const) : ("already" as const) };
+  },
+});
+
+// ── Cron safety net: deliver each due dose exactly once ──
 // Creates the in-app notification and enqueues the real device push through
-// the shared pipeline. Idempotent: `lastNotifiedSlot`, the recorded-dose
-// history and snooze statuses make repeated runs no-ops.
+// the shared pipeline. Runs every minute and is idempotent: `lastNotifiedSlot`,
+// the recorded-dose history and snooze statuses make repeated runs no-ops.
 export const processDue = internalMutation({
   args: {},
   handler: async (ctx) => {
-    return await runDuePillReminders(ctx, Date.now(), enqueuePillPush(ctx));
+    const result = await runDuePillReminders(ctx, Date.now(), enqueuePillPush(ctx));
+    // Keep the exact-time chain alive even when the cron is the one that
+    // delivered the dose (e.g. the scheduled run was lost by a deployment).
+    for (const reminderId of result.notifiedReminderIds) {
+      const reminder = await ctx.db.get(reminderId);
+      if (reminder) await scheduleNextDose(ctx, reminder);
+    }
+    const { notifiedReminderIds: _ids, ...summary } = result;
+    return summary;
   },
 });

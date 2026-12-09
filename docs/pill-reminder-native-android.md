@@ -8,7 +8,7 @@ is built or planned in this repository yet.
 
 | Capability | PWA (current) |
 | --- | --- |
-| Scheduled dose detection | Convex cron every 15 min + `lastNotifiedSlot` guard; 90-minute due window |
+| Scheduled dose detection | Exact `scheduler.runAt` per dose (`pillReminders.fireDoseNow`) + every-minute cron safety net; `lastNotifiedSlot` guard; 90-minute due window; one missed-dose report up to 6 h late |
 | Real background push | Web Push (VAPID + `aes128gcm`), shared `pushDelivery` worker |
 | Push while tab closed | Yes, on browsers whose push service supports it (Chrome/Edge/Android; iOS 16.4+ only for a Home Screen installed PWA) |
 | Ringtone selection | Nine bundled WAV tones (8 s, seamlessly loopable), per medicine |

@@ -404,6 +404,7 @@ export const completeEventPush = internalMutation({
       sentCount: args.sentCount,
       failedCount: args.failedCount,
       skippedCount: args.skippedCount,
+      error: args.error?.slice(0, 300),
       updatedAt: Date.now(),
     });
 

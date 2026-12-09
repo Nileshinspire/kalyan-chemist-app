@@ -1,12 +1,11 @@
 /**
  * Pill reminder dispatch core.
  *
- * The cron (`pillReminders.processDue`) and the exact-time snooze scheduler
- * both run through these functions, so a reminder is delivered exactly once
- * whether it fires from the every-15-minutes safety net or from a scheduled
- * run. Everything stays on the existing shared push pipeline: the caller hands
- * in an `enqueuePush` callback that maps to
- * `pushSubscriptions.enqueueEventPush`.
+ * Every due dose is delivered by `deliverDueSlot`, whether it comes from the
+ * exact-time scheduler (`pillReminders.fireDoseNow`) or from the every-minute
+ * cron safety net (`pillReminders.processDue`). One code path means the two can
+ * never disagree about the wording, the deep link, the push dedupe key or the
+ * "already handled" rules, and a reminder can never notify twice.
  *
  * Pure-ish module: it only uses the small slice of the Convex db/scheduler it
  * needs, so the unit tests exercise the real logic instead of a copy.
@@ -14,8 +13,17 @@
 import {
   dueSlotForReminder,
   formatSlotTime,
+  reminderCoversTimestamp,
+  slotsForLocalDay,
   PILL_NOTIFY_WINDOW_MS,
 } from "./pillScheduleCore";
+
+/**
+ * How late a dose may still be announced. A dose the backend could not deliver
+ * on time (deployment, provider outage) is reported once as missed, instead of
+ * disappearing without a word. After this the slot is history.
+ */
+export const PILL_MISSED_CATCHUP_MS = 6 * 60 * 60 * 1000;
 
 export interface PillPushRequest {
   userId: any;
@@ -31,6 +39,15 @@ export type PillPushEnqueue = (request: PillPushRequest) => Promise<unknown>;
 
 export interface PillDispatchCtx {
   db: any;
+}
+
+export interface PillDeliverResult {
+  /** An in-app notification was created for this dose. */
+  delivered: boolean;
+  /** The shared push pipeline accepted an event for this dose. */
+  pushEnqueued: boolean;
+  /** The customer already recorded this dose as taken/skipped. */
+  alreadyRecorded: boolean;
 }
 
 async function recordedDose(ctx: PillDispatchCtx, reminderId: any, slot: number) {
@@ -52,11 +69,114 @@ function reminderBody(input: {
   schedule?: string | null;
   time: string;
   snoozed?: boolean;
+  missed?: boolean;
 }): string {
   const forWhom = input.memberName ? `${input.memberName}'s ` : "";
   const schedule = input.schedule ? ` (${input.schedule})` : "";
-  const prefix = input.snoozed ? `Snoozed reminder — it is ` : `It is `;
-  return `${prefix}${input.time} — time for ${forWhom}${input.medicineName}${schedule}. Mark it Taken, Snoozed or Skipped in Pill Reminders.`;
+  const prefix = input.missed
+    ? `Missed reminder — it was ${input.time}. `
+    : input.snoozed
+      ? `Snoozed reminder — it is ${input.time}. `
+      : `It is ${input.time}. `;
+  return `${prefix}Time for ${forWhom}${input.medicineName}${schedule}. Mark it Taken, Snoozed or Skipped in Pill Reminders.`;
+}
+
+/**
+ * Deliver one scheduled dose, exactly once.
+ *
+ * Idempotent: the recorded-dose history and `lastNotifiedSlot` both stop a
+ * second delivery, so the exact-time run and the cron can fire in any order.
+ */
+export async function deliverDueSlot(
+  ctx: PillDispatchCtx,
+  reminder: any,
+  slot: number,
+  now: number,
+  enqueuePush: PillPushEnqueue,
+  options: { missed?: boolean } = {},
+): Promise<PillDeliverResult> {
+  const recorded = await recordedDose(ctx, reminder._id, slot);
+  if (recorded) {
+    await ctx.db.patch(reminder._id, { lastNotifiedSlot: slot, updatedAt: now });
+    return { delivered: false, pushEnqueued: false, alreadyRecorded: true };
+  }
+  if (reminder.lastNotifiedSlot !== undefined && slot <= reminder.lastNotifiedSlot) {
+    return { delivered: false, pushEnqueued: false, alreadyRecorded: false };
+  }
+
+  const time = formatSlotTime(slot, reminder.timezoneOffsetMinutes);
+  const member = reminder.memberId ? await ctx.db.get(reminder.memberId) : null;
+  const title = `Pill reminder: ${reminder.medicineName}`;
+  const body = reminderBody({
+    medicineName: reminder.medicineName,
+    memberName: member?.name ?? null,
+    schedule: reminder.doctorSchedule ?? null,
+    time,
+    missed: options.missed,
+  });
+
+  await ctx.db.insert("notifications", {
+    userId: reminder.userId,
+    type: "system",
+    title,
+    body,
+    read: false,
+    link: reminderUrl(reminder._id, slot),
+    metadata: JSON.stringify({
+      kind: "pill_reminder",
+      pillReminderId: reminder._id,
+      scheduledFor: slot,
+      ...(options.missed ? { missed: true } : {}),
+    }),
+    createdAt: now,
+  });
+
+  // In-app record first, then the real device push. A push provider problem
+  // must never lose the in-app reminder.
+  let pushEnqueued = false;
+  try {
+    await enqueuePush({
+      userId: reminder.userId,
+      dedupeKey: options.missed
+        ? `pill:${String(reminder._id)}:${slot}:missed`
+        : `pill:${String(reminder._id)}:${slot}`,
+      title,
+      body,
+      url: reminderUrl(reminder._id, slot),
+      tag: options.missed
+        ? `pill:${String(reminder._id)}:${slot}:missed`
+        : `pill:${String(reminder._id)}:${slot}`,
+      pushType: "pill_reminder",
+    });
+    pushEnqueued = true;
+  } catch {
+    // Queued separately; the delivery log reports any provider failure.
+  }
+
+  await ctx.db.patch(reminder._id, { lastNotifiedSlot: slot, updatedAt: now });
+  return { delivered: true, pushEnqueued, alreadyRecorded: false };
+}
+
+/**
+ * The most recent dose today that passed without any notification (backend was
+ * down, cron could not run). Only the latest one is reported, never the whole
+ * day, and only for a schedule that already existed when the dose was due.
+ */
+export function overdueSlotForReminder(reminder: any, now: number): number | null {
+  if (!reminder.isActive) return null;
+  if (!reminderCoversTimestamp(reminder, now)) return null;
+
+  const past = slotsForLocalDay(reminder, now)
+    .filter((slot: number) => slot <= now - PILL_NOTIFY_WINDOW_MS)
+    .sort((a: number, b: number) => a - b);
+  const latest = past[past.length - 1];
+  if (latest === undefined) return null;
+  if (now - latest > PILL_MISSED_CATCHUP_MS) return null;
+  if (reminder.createdAt !== undefined && reminder.createdAt > latest) return null;
+  if (reminder.lastNotifiedSlot !== undefined && latest <= reminder.lastNotifiedSlot) {
+    return null;
+  }
+  return latest;
 }
 
 /**
@@ -73,6 +193,7 @@ export async function runDuePillReminders(
   notified: number;
   pushed: number;
   snoozedFired: number;
+  notifiedReminderIds: any[];
 }> {
   const reminders = await ctx.db
     .query("pill_reminders")
@@ -81,61 +202,22 @@ export async function runDuePillReminders(
 
   let notified = 0;
   let pushed = 0;
+  const notifiedReminderIds: any[] = [];
 
   for (const reminder of reminders) {
-    const slot = dueSlotForReminder(reminder, now);
+    const due = dueSlotForReminder(reminder, now);
+    const missed = due === null ? overdueSlotForReminder(reminder, now) : null;
+    const slot = due ?? missed;
     if (slot === null) continue;
 
-    const recorded = await recordedDose(ctx, reminder._id, slot);
-    if (!recorded) {
-      const time = formatSlotTime(slot, reminder.timezoneOffsetMinutes);
-      const member = reminder.memberId ? await ctx.db.get(reminder.memberId) : null;
-      const title = `Pill reminder: ${reminder.medicineName}`;
-      const body = reminderBody({
-        medicineName: reminder.medicineName,
-        memberName: member?.name ?? null,
-        schedule: reminder.doctorSchedule ?? null,
-        time,
-      });
-
-      await ctx.db.insert("notifications", {
-        userId: reminder.userId,
-        type: "system",
-        title,
-        body,
-        read: false,
-        link: reminderUrl(reminder._id, slot),
-        metadata: JSON.stringify({
-          kind: "pill_reminder",
-          pillReminderId: reminder._id,
-          scheduledFor: slot,
-        }),
-        createdAt: now,
-      });
-      notified += 1;
-
-      // In-app record first, then the real device push. A push provider problem
-      // must never lose the in-app reminder.
-      try {
-        await enqueuePush({
-          userId: reminder.userId,
-          dedupeKey: `pill:${String(reminder._id)}:${slot}`,
-          title,
-          body,
-          url: reminderUrl(reminder._id, slot),
-          tag: `pill:${String(reminder._id)}:${slot}`,
-          pushType: "pill_reminder",
-        });
-        pushed += 1;
-      } catch {
-        // Queued separately; the delivery log reports any provider failure.
-      }
-    }
-
-    await ctx.db.patch(reminder._id, {
-      lastNotifiedSlot: slot,
-      updatedAt: now,
+    const result = await deliverDueSlot(ctx, reminder, slot, now, enqueuePush, {
+      missed: missed !== null,
     });
+    if (result.delivered) {
+      notified += 1;
+      notifiedReminderIds.push(reminder._id);
+    }
+    if (result.pushEnqueued) pushed += 1;
   }
 
   const dueSnoozes = await ctx.db
@@ -151,7 +233,7 @@ export async function runDuePillReminders(
     if (fired === "fired") snoozedFired += 1;
   }
 
-  return { checked: reminders.length, notified, pushed, snoozedFired };
+  return { checked: reminders.length, notified, pushed, snoozedFired, notifiedReminderIds };
 }
 
 /**
