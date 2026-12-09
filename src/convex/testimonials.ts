@@ -1,11 +1,14 @@
+import { getAuthUserId } from "@convex-dev/auth/server";
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
 // Helper to check admin role
+//
+// The session token's `subject` is "userId|sessionId", so it cannot be used as
+// a users document id. getAuthUserId resolves the real id.
 async function requireAdmin(ctx: any): Promise<void> {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Not authenticated");
-  const userId = identity.subject as any;
+  const userId = await getAuthUserId(ctx);
+  if (userId === null) throw new Error("Not authenticated");
   const user = await ctx.db.get(userId);
   if ((user as any)?.role !== "admin") throw new Error("Admin access required");
 }
@@ -22,10 +25,8 @@ export const submit = mutation({
     message: v.string(),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
-
-    const userId = identity.subject as any;
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) throw new Error("Not authenticated");
 
     // Validate
     if (args.rating < 1 || args.rating > 5) {
@@ -116,10 +117,8 @@ export const listFeatured = query({
 export const getMyTestimonial = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return null;
-
-    const userId = identity.subject as any;
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return null;
     const results = await ctx.db
       .query("testimonials")
       .withIndex("by_user", (q: any) => q.eq("userId", userId))
@@ -187,9 +186,8 @@ export const adminApprove = mutation({
     adminNotes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
-    const userId = identity.subject as any;
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) throw new Error("Not authenticated");
     const user = await ctx.db.get(userId);
     if ((user as any)?.role !== "admin") throw new Error("Admin access required");
 
@@ -215,9 +213,8 @@ export const adminReject = mutation({
     adminNotes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
-    const userId = identity.subject as any;
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) throw new Error("Not authenticated");
     const user = await ctx.db.get(userId);
     if ((user as any)?.role !== "admin") throw new Error("Admin access required");
 
@@ -244,9 +241,8 @@ export const adminToggleFeatured = mutation({
     featured: v.boolean(),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
-    const userId = identity.subject as any;
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) throw new Error("Not authenticated");
     const user = await ctx.db.get(userId);
     if ((user as any)?.role !== "admin") throw new Error("Admin access required");
 

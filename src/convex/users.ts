@@ -64,6 +64,14 @@ export const updateProfile = mutation({
 export const getById = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
+    // User documents hold email and phone, so only an administrator may read
+    // one by id.
+    const viewerId = await getAuthUserId(ctx);
+    if (viewerId === null) throw new Error("Not authenticated");
+    const viewer = await ctx.db.get(viewerId);
+    if (!viewer || viewer.role !== "admin") {
+      throw new Error("Unauthorized: admin only");
+    }
     return await ctx.db.get(args.userId);
   },
 });

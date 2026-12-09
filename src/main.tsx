@@ -247,6 +247,16 @@ function ProductTransitionVeil() {
   return null;
 }
 
+/**
+ * Clears a page crash when the customer navigates to another route.
+ * Without the key, one broken page left the error screen on every later page
+ * until a full reload.
+ */
+function RouteErrorBoundary({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  return <PageErrorBoundary key={location.pathname}>{children}</PageErrorBoundary>;
+}
+
 /** Routes with page transitions */
 function AnimatedRoutes() {
   const location = useLocation();
@@ -1012,9 +1022,9 @@ createRoot(document.getElementById("root")!).render(
           {/* Hands a guest's staged cart selections to the account they sign in
               with — the existing cart, filled once authentication completes. */}
           <CartHandoff />
-          <PageErrorBoundary>
+          <RouteErrorBoundary>
             <AnimatedRoutes />
-          </PageErrorBoundary>
+          </RouteErrorBoundary>
           {/* Eligible login popup campaigns — suppressed on checkout/critical flows */}
           <LoginMessagePopup />
           {/* One-time push introduction after sign-in, homepage/dashboard only */}

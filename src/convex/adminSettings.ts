@@ -122,16 +122,20 @@ export const logActivity = mutation({
     details: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return;
+    // The audit log is admin-only, and adminId is a users document id. The
+    // session token's subject is "userId|sessionId", so it cannot be used here.
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return;
+    const user = await ctx.db.get(userId);
+    if (!user || user.role !== "admin") return;
 
     await ctx.db.insert("auditLogs", {
       action: args.action,
       category: args.category,
       item: args.item,
       details: args.details,
-      adminId: identity.subject as any,
-      adminName: identity.name ?? "Admin",
+      adminId: userId,
+      adminName: user.name ?? "Admin",
       timestamp: Date.now(),
     });
   },

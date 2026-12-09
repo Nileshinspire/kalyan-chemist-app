@@ -399,22 +399,6 @@ export default function Checkout() {
     else setSelectedAddressId(addresses[0]._id);
   }
 
-  // Redirect if cart empty (skip for buyNow mode)
-  if (!isBuyNow && cartItemsRaw && cartItemsRaw.length === 0 && step === 0) {
-    return (
-      <div className="min-h-screen flex flex-col bg-background">
-        <Navbar />
-        <main className="flex-1 flex flex-col items-center justify-center text-center px-4">
-          <Pill className="size-12 text-muted-foreground/30 mb-4" />
-          <h2 className="text-xl font-bold text-foreground">Your cart is empty</h2>
-          <p className="text-sm text-muted-foreground mt-2">Add items to your cart before checkout.</p>
-          <Button className="mt-4 gradient-primary text-white" onClick={() => navigate("/products")}>Browse Medicines</Button>
-        </main>
-        <Footer />
-      </div>
-    );
-  }
-
   const canProceed = (): boolean => {
     switch (step) {
       case 0: return !!selectedAddressId;
@@ -710,6 +694,24 @@ export default function Checkout() {
     lines.push("Please confirm this order.");
     openStoreWhatsApp(lines.join("\n"));
   };
+
+  // Empty cart (skip for buyNow mode). This must stay after every hook: an
+  // early return above them changes the hook count between the first render
+  // (cart still loading) and the next one, which crashes the page (#300).
+  if (!isBuyNow && cartItemsRaw && cartItemsRaw.length === 0 && step === 0) {
+    return (
+      <div className="min-h-screen flex flex-col bg-background">
+        <Navbar />
+        <main className="flex-1 flex flex-col items-center justify-center text-center px-4">
+          <Pill className="size-12 text-muted-foreground/30 mb-4" />
+          <h2 className="text-xl font-bold text-foreground">Your cart is empty</h2>
+          <p className="text-sm text-muted-foreground mt-2">Add items to your cart before checkout.</p>
+          <Button className="mt-4 gradient-primary text-white" onClick={() => navigate("/products")}>Browse Medicines</Button>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-background">

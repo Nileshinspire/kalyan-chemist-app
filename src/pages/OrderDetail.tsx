@@ -58,8 +58,13 @@ export default function OrderDetail() {
   // this wrapper as a plain <div> while nested to avoid a duplicate landmark.
   const MainTag = insideAccountLayout ? "div" : "main";
 
-  const order = useQuery(api.orders.getById, id ? { orderId: id as any } : "skip");
-  const tracking = useQuery(api.orders.getTracking, id ? { orderId: id as any } : "skip");
+  // A malformed id (for example a truncated shared link) must show the
+  // not-found state. Passing it to the v.id() validator throws a server error
+  // that would crash the whole page.
+  const validOrderId = id && /^[a-z0-9]{32}$/.test(id) ? id : null;
+
+  const order = useQuery(api.orders.getById, validOrderId ? { orderId: validOrderId as any } : "skip");
+  const tracking = useQuery(api.orders.getTracking, validOrderId ? { orderId: validOrderId as any } : "skip");
   const cancelOrder = useMutation(api.orders.cancel);
   const reorder = useMutation(api.orders.reorder);
   const resetForRetry = useMutation(api.razorpay.resetForRetry);
@@ -150,7 +155,9 @@ export default function OrderDetail() {
     }
   };
 
-  if (order === undefined) {
+  // Only a valid id can resolve to a record, so an invalid one goes straight to
+  // the not-found state instead of waiting for a query that never runs.
+  if (order === undefined && validOrderId) {
     return (
       <div className="min-h-screen flex flex-col bg-background">
         {showChrome && <Navbar />}
