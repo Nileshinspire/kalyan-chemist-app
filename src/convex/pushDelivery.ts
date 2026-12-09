@@ -141,20 +141,50 @@ export const sendEventPush = internalAction({
 
     const config = configurePush();
     if (!config) {
+      const missing =
+        "Push is not configured. Set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in the Convex environment.";
+      await ctx.runMutation(internal.pushSubscriptions.recordPushAttempt, {
+        pushEventId: args.pushEventId,
+        userId: target.userId,
+        status: "skipped",
+        error: missing,
+      });
       await ctx.runMutation(internal.pushSubscriptions.completeEventPush, {
         pushEventId: args.pushEventId,
         sentCount: 0,
         failedCount: 0,
         skippedCount: target.subscriptions.length,
+        error: missing,
       });
       return {
         sent: 0,
         failed: 0,
         skipped: target.subscriptions.length,
-        error:
-          "Push is not configured. Set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in the Convex environment.",
+        error: missing,
         configured: false as const,
       };
+    }
+
+    // No device means the customer will never see this outside the app. That is
+    // a delivery failure with a concrete reason, so it is recorded as one
+    // instead of looking like a delivered notification.
+    if ((target.subscriptions as PushSubscriptionRow[]).length === 0) {
+      const reason =
+        "No push-enabled device is registered for this customer (notifications are off or permission was not granted).";
+      await ctx.runMutation(internal.pushSubscriptions.recordPushAttempt, {
+        pushEventId: args.pushEventId,
+        userId: target.userId,
+        status: "skipped",
+        error: reason,
+      });
+      await ctx.runMutation(internal.pushSubscriptions.completeEventPush, {
+        pushEventId: args.pushEventId,
+        sentCount: 0,
+        failedCount: 0,
+        skippedCount: 0,
+        error: reason,
+      });
+      return { sent: 0, failed: 0, skipped: 0, error: reason };
     }
 
     const urgency: "high" | "normal" =
@@ -175,24 +205,40 @@ export const sendEventPush = internalAction({
     let sent = 0;
     let failed = 0;
     let skipped = 0;
+    let lastError: string | undefined;
 
-    for (const subscription of target.subscriptions as PushSubscriptionRow[]) {
-      const result = await sendOne(subscription, payload, urgency);
-      if (result.ok) sent += 1;
-      else failed += 1;
-      if (!result.ok && result.gone) skipped += 1;
+    try {
+      for (const subscription of target.subscriptions as PushSubscriptionRow[]) {
+        const result = await sendOne(subscription, payload, urgency);
+        if (result.ok) sent += 1;
+        else failed += 1;
+        if (!result.ok && result.gone) skipped += 1;
+        if (!result.ok && result.error) lastError = result.error;
 
-      await ctx.runMutation(internal.pushSubscriptions.recordPushAttempt, {
+        await ctx.runMutation(internal.pushSubscriptions.recordPushAttempt, {
+          pushEventId: args.pushEventId,
+          userId: target.userId,
+          subscriptionId: subscription._id,
+          status: result.ok ? "sent" : "failed",
+          statusCode: result.statusCode,
+          error: result.error,
+          removeSubscription: result.gone === true,
+        });
+        // Gentle pacing; push services rate limit per application server.
+        await sleep(60);
+      }
+    } catch (error: any) {
+      // An unexpected worker error must still close the event with its reason,
+      // otherwise it stays "queued" and nobody can see why it never arrived.
+      lastError = sanitizeError(error);
+      await ctx.runMutation(internal.pushSubscriptions.completeEventPush, {
         pushEventId: args.pushEventId,
-        userId: target.userId,
-        subscriptionId: subscription._id,
-        status: result.ok ? "sent" : "failed",
-        statusCode: result.statusCode,
-        error: result.error,
-        removeSubscription: result.gone === true,
+        sentCount: sent,
+        failedCount: Math.max(1, failed),
+        skippedCount: skipped,
+        error: lastError,
       });
-      // Gentle pacing; push services rate limit per application server.
-      await sleep(60);
+      return { sent, failed: Math.max(1, failed), skipped, error: lastError };
     }
 
     await ctx.runMutation(internal.pushSubscriptions.completeEventPush, {
@@ -200,6 +246,7 @@ export const sendEventPush = internalAction({
       sentCount: sent,
       failedCount: Math.max(0, failed - skipped),
       skippedCount: skipped,
+      error: sent > 0 ? undefined : (lastError ?? "The push service rejected the message."),
     });
     return { sent, failed, skipped, urgency };
   },

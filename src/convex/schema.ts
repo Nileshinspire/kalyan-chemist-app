@@ -1195,6 +1195,8 @@ const schema = defineSchema(
       sentCount: v.number(),
       failedCount: v.number(),
       skippedCount: v.number(),
+      /** Why the push did not reach a device (no device, provider, VAPID). */
+      error: v.optional(v.string()),
       createdAt: v.number(),
       updatedAt: v.number(),
       clickedAt: v.optional(v.number()),

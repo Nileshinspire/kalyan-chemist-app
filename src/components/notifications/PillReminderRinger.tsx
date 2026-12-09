@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Bell, Check, Clock, Loader2, SkipForward, Square } from "lucide-react";
 import { toast } from "sonner";
-import { formatSlotTime } from "@/convex/pillScheduleCore";
+import { formatSlotTime, todayDoseSlots } from "@/convex/pillScheduleCore";
 import { resumePillAlarm, startPillAlarm, stopPillAlarm } from "@/lib/pillAlarm";
 
 type RingTarget = {
@@ -24,6 +24,8 @@ type RingTarget = {
 const RUNG_PREFIX = "kc-pill-rung:";
 /** A notification older than this is history, not something to start ringing. */
 const MAX_AGE_MS = 15 * 60 * 1000;
+/** How often the open app compares the saved schedule with the clock. */
+const SCHEDULE_TICK_MS = 15 * 1000;
 
 function rungKey(target: RingTarget) {
   return `${RUNG_PREFIX}${target.reminderId}:${target.scheduledFor}`;
@@ -72,10 +74,13 @@ export default function PillReminderRinger() {
   const location = useLocation();
   const navigate = useNavigate();
   const notifications = useQuery(api.notifications.list, {});
+  const reminders = useQuery(api.pillReminders.list, {});
+  const doseHistory = useQuery(api.pillReminders.history, {});
   const recordDose = useMutation(api.pillReminders.recordDose);
   const snoozeDose = useMutation(api.pillReminders.snoozeDose);
 
   const [target, setTarget] = useState<RingTarget | null>(null);
+  const [clock, setClock] = useState(() => Date.now());
   const [soundBlocked, setSoundBlocked] = useState(false);
   const [busy, setBusy] = useState<"taken" | "snooze" | "skip" | null>(null);
   const handledActions = useRef(new Set<string>());
@@ -156,6 +161,39 @@ export default function PillReminderRinger() {
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, []);
+
+  // ── The open app rings on its own clock, not on push latency ──
+  // The backend books every dose at its exact timestamp, but a push can still
+  // arrive a few seconds late (or not at all on a device whose notifications
+  // are off). While this page is open the saved schedule is the source of
+  // truth, so the selected sound starts at the configured minute.
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), SCHEDULE_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (target || !reminders || !doseHistory) return;
+    const recorded = new Set(
+      doseHistory.map((event: any) => `${event.reminderId}:${event.scheduledFor}`),
+    );
+    for (const reminder of reminders as any[]) {
+      if (!reminder.isActive) continue;
+      for (const dose of todayDoseSlots(reminder, clock)) {
+        // Only a dose that is due and still unhandled: never ring ahead, never
+        // ring an old one, and never ring what Taken/Skipped already covers.
+        if (dose.scheduledFor > clock) continue;
+        if (clock - dose.scheduledFor > MAX_AGE_MS) continue;
+        const key = `${reminder._id}:${dose.scheduledFor}`;
+        if (recorded.has(key)) continue;
+        const next = { reminderId: String(reminder._id), scheduledFor: dose.scheduledFor };
+        if (alreadyRung(next)) continue;
+        rememberRung(next);
+        setTarget(next);
+        return;
+      }
+    }
+  }, [clock, doseHistory, reminders, target]);
 
   // ── Fallback: a reminder stored while the customer was on another page ──
   useEffect(() => {

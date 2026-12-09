@@ -25,11 +25,14 @@ crons.interval(
 );
 
 // ── Pill Reminder due-dose notifications ──
-// Runs every 15 minutes and is idempotent: each scheduled dose is notified at
-// most once (guarded by `lastNotifiedSlot` and the recorded-dose history).
+// Every dose is also booked for its exact timestamp (see
+// `pillReminders.fireDoseNow`). This per-minute run is the durable safety net:
+// it catches a dose whose scheduled run was lost, and it reports a dose that
+// passed with no notification. Idempotent — each dose is notified at most once
+// (guarded by `lastNotifiedSlot` and the recorded-dose history).
 crons.interval(
   "pill reminder due doses",
-  { minutes: 15 },
+  { minutes: 1 },
   internal.pillReminders.processDue,
   {}
 );
